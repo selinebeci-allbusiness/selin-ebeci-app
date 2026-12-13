@@ -76,7 +76,7 @@
     var r = await sb.from("bookings")
       .select("id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
         "appointment_types(name,payment_mode,price_cents,duration_minutes),calendars(name),businesses(name)," +
-        "clients(first_name,last_name,email,phone),client_offers(choice,chosen_at,sent_at),booking_answers(label,value)")
+        "clients(first_name,last_name,email,phone),client_offers(choice,chosen_at,sent_at,paid_at),booking_answers(label,value)")
       .gte("starts_at", from).lt("starts_at", to).neq("status", "held").order("starts_at");
     if (r.error) { $("cal-msg").textContent = r.error.code === "PGRST301" ? "Please sign in again." : "Couldn't load appointments: " + r.error.message; return; }
     state.bookings = r.data || [];
@@ -106,7 +106,8 @@
     var offer = one(b.client_offers), t = b.appointment_types || {};
     var tags = [];
     if (b.status !== "confirmed") tags.push(el("span", { cls: "tag s-" + b.status, text: STATUS[b.status] || b.status }));
-    if (offer && offer.choice) tags.push(el("span", { cls: "tag choice", text: "Chose: " + shortChoice(offer.choice) }));
+    if (offer && offer.paid_at) tags.push(el("span", { cls: "tag paid", text: "Paid: " + shortChoice(offer.choice) }));
+    else if (offer && offer.choice) tags.push(el("span", { cls: "tag choice", text: "Chose: " + shortChoice(offer.choice) }));
     else if (offer && offer.sent_at) tags.push(el("span", { cls: "tag sent", text: "Offers sent" }));
     return el("button", { type: "button", cls: "appt s-" + b.status + (isFree(b) ? " free" : ""), onclick: function () { openDrawer(b.id); } }, [
       el("span", { cls: "a-time", text: fmtTime(b.starts_at) }),
@@ -174,7 +175,9 @@
         box.appendChild(el("p", { cls: "d-offer" }, ["Offers emailed " + fmtShort(offer.sent_at) + ". ",
           el("button", { type: "button", cls: "link", text: "Send again", onclick: function () { resend(b, msg); } })]));
         box.appendChild(el("p", { cls: "d-choice" }, offer.choice
-          ? [el("strong", { text: "Client chose: " }), choiceLabel(offer.choice), offer.chosen_at ? el("span", { cls: "muted", text: " · " + fmtShort(offer.chosen_at) }) : null]
+          ? (offer.paid_at
+            ? [el("strong", { text: "Booked and paid: " }), choiceLabel(offer.choice), el("span", { cls: "muted", text: " · " + fmtShort(offer.paid_at) })]
+            : [el("strong", { text: "Client chose: " }), choiceLabel(offer.choice), offer.chosen_at ? el("span", { cls: "muted", text: " · " + fmtShort(offer.chosen_at) + " (not paid yet)" }) : null])
           : [el("span", { cls: "muted", text: "The client hasn't chosen an option yet." })]));
       }
     }

@@ -78,6 +78,7 @@ button { font: inherit; color: inherit; }
 .tag.s-completed { background: var(--eucalyptus); }
 .tag.s-no_show { background: var(--ceramic); color: #fff; }
 .tag.choice { background: var(--purple); color: #fff; }
+.tag.paid { background: var(--eucalyptus); color: var(--purple); box-shadow: inset 0 0 0 1px var(--purple); }
 .tag.sent { box-shadow: inset 0 0 0 1px var(--ceramic-light); }
 
 /* Details drawer */
