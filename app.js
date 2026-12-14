@@ -513,7 +513,7 @@
     box.appendChild(el("p", { cls: "d-box-title", text: "Session outcome" }));
     box.appendChild(el("div", { cls: "radios" }, [radio("yes", "Attended"), radio("no", "No show")]));
     if (!plain) {
-      box.appendChild(el("p", { cls: "hint", text: offer && offer.sent_at ? "" : "Choosing Attended emails the client your offers straight away." }));
+      box.appendChild(el("p", { cls: "hint", text: offer && offer.sent_at ? "" : "Choosing Attended emails the client your offers and sends a text to let them know." }));
       if (offer && offer.sent_at) {
         box.appendChild(el("p", { cls: "d-offer" }, ["Offers emailed " + fmtShort(offer.sent_at) + ". ",
           el("button", { type: "button", cls: "link", text: "Send again", onclick: function () { resend(b, msg); } })]));
@@ -536,7 +536,7 @@
   }
   async function setAttendance(b, attended, box, msg) {
     box.querySelectorAll("input").forEach(function (i) { i.disabled = true; });
-    msg.textContent = attended && isFree(b) && !(one(b.client_offers) || {}).sent_at ? "Saving and emailing the offers…" : "Saving…";
+    msg.textContent = attended && isFree(b) && !(one(b.client_offers) || {}).sent_at ? "Saving and sending the follow-up…" : "Saving…";
     try {
       var d;
       if (b.client_credit_id) {
@@ -553,7 +553,17 @@
       refreshCard(b);
       openDrawer(b.id);
       var m = document.querySelector(".d-msg");
-      if (m) m.textContent = d.offers && d.offers.error ? d.offers.error : d.offers && d.offers.sent ? "Saved. Offers emailed to " + (b.clients || {}).email + "." : "Saved.";
+      if (m) {
+        var followUp = d.offers || {};
+        var message = followUp.error || "Saved.";
+        if (followUp.sent) {
+          message += " Offers emailed to " + (b.clients || {}).email + ".";
+          if (followUp.sms === "sent") message += " Follow-up text sent.";
+          if (followUp.sms === "skipped") message += " Follow-up text skipped. Check the mobile number and SMS settings.";
+          if (followUp.sms === "failed") message += " Follow-up text could not be sent.";
+        }
+        m.textContent = message;
+      }
     } catch (e) { msg.textContent = "Couldn't save. Please check your connection."; box.querySelectorAll("input").forEach(function (i) { i.disabled = false; }); }
   }
   async function resend(b, msg) {
