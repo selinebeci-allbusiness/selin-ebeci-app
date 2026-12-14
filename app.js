@@ -37,6 +37,19 @@
   function nameOf(c) { return [c.first_name, c.last_name].filter(Boolean).join(" ") || "Client"; }
   function clientName(b) { return nameOf(b.clients || {}); }
   var STATUS = { confirmed: "Booked", completed: "Attended", no_show: "No show", canceled: "Cancelled", pending_payment: "Awaiting payment", held: "Held" };
+  var CREDIT_FIELDS = "id,sessions_total,sessions_used,purchased_at,expires_at,products(name)";
+
+  function creditSummary(row) {
+    var product = one(row.products);
+    var left = row.sessions_total == null || row.sessions_used == null ? null : Math.max(0, row.sessions_total - row.sessions_used);
+    var expired = row.expires_at && new Date(row.expires_at) <= new Date();
+    return {
+      name: product ? product.name : "Unlinked package",
+      left: left,
+      status: expired ? "Expired" : left === 0 ? "Used up" : left == null ? "Balance unavailable" : "Active",
+      expiry: row.expires_at ? fmtKey(dayKey(new Date(row.expires_at)), { day: "numeric", month: "short", year: "numeric" }) : "No expiry"
+    };
+  }
 
   // ---------- sign in ----------
   function showLogin(msg) {
@@ -84,6 +97,7 @@
       label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
       select: "id,first_name,last_name,email,phone,business:businesses!clients_source_business_id_fkey(name)",
       columns: ["Client", "Email", "Phone", "Source business"],
+      clientId: function (row) { return row.id; },
       cells: function (row) {
         var business = one(row.business);
         return [nameOf(row), row.email, row.phone, business && business.name];
@@ -91,15 +105,12 @@
     },
     "credit-list": {
       label: "Client packages", table: "client_credits", request: 0, order: ["purchased_at"], newestFirst: true,
-      select: "id,sessions_total,sessions_used,purchased_at,expires_at,clients(first_name,last_name),products(name)",
+      select: CREDIT_FIELDS + ",client_id,clients(first_name,last_name)",
       columns: ["Client", "Package", "Total", "Used", "Left", "Expires", "Status"],
+      clientId: function (row) { return row.client_id; },
       cells: function (row) {
-        var client = one(row.clients), product = one(row.products);
-        var left = row.sessions_total == null || row.sessions_used == null ? null : Math.max(0, row.sessions_total - row.sessions_used);
-        var expired = row.expires_at && new Date(row.expires_at) <= new Date();
-        var outcome = expired ? "Expired" : left === 0 ? "Used up" : left == null ? "—" : "Available";
-        var expiry = row.expires_at ? fmtKey(dayKey(new Date(row.expires_at)), { day: "numeric", month: "short", year: "numeric" }) : "No expiry";
-        return [client && nameOf(client), product ? product.name : "Unlinked package", row.sessions_total, row.sessions_used, left, expiry, outcome];
+        var client = one(row.clients), info = creditSummary(row);
+        return [client && nameOf(client), info.name, row.sessions_total, row.sessions_used, info.left, info.expiry, info.status];
       }
     },
     "product-list": {
@@ -171,6 +182,11 @@
       el("thead", {}, [el("tr", {}, list.columns.map(function (title) { return el("th", { scope: "col", text: title }); }))]),
       el("tbody", {}, rows.slice(0, PAGE_SIZE).map(function (row) {
         return el("tr", {}, list.cells(row).map(function (value, i) {
+          var clientId = i === 0 && list.clientId && list.clientId(row);
+          if (clientId) return el("th", { scope: "row" }, [el("button", {
+            type: "button", cls: "link client-link", text: value || "Client", "aria-haspopup": "dialog",
+            onclick: function (event) { openClientDrawer(clientId, value || "Client", event.currentTarget); }
+          })]);
           return el(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, text: value == null || value === "" ? "—" : value });
         }));
       }))
@@ -244,11 +260,110 @@
   function choiceLabel(slug) { var o = state.options[slug]; return o ? o.label.replace(/^Book (the |a )?/, "") : slug; }
   function shortChoice(slug) { var o = state.options[slug]; if (!o) return slug; return o.option_title + (/-plan$/.test(slug) ? " (payment plan)" : /-full$/.test(slug) ? " (in full)" : ""); }
 
+  // ---------- client packages ----------
+  async function readDrawerRows(view, buildQuery) {
+    var result = [], size = 100;
+    for (var offset = 0; state.open === view && state.admin; offset += size) {
+      var page = await buildQuery().order("id").range(offset, offset + size - 1);
+      if (page.error) throw page.error;
+      var rows = page.data || [];
+      result = result.concat(rows);
+      if (rows.length < size) break;
+    }
+    return result;
+  }
+
+  function showDrawerError(target, message, retry) {
+    target.replaceChildren(el("p", { cls: "records-status", role: "status", text: message }),
+      el("button", { type: "button", cls: "link", text: "Try again", onclick: retry }));
+  }
+
+  function openClientDrawer(clientId, name, trigger) {
+    if (!state.admin) return;
+    var view = { clientId: clientId, trigger: trigger };
+    state.open = view;
+    var list = el("div", { cls: "client-credit-list" });
+    $("drawer-body").replaceChildren(el("p", { cls: "d-label", text: "Client packages" }),
+      el("h2", { id: "d-title", text: name }), list);
+    showDrawer();
+
+    async function loadPackages() {
+      list.replaceChildren(el("p", { cls: "records-status", role: "status", text: "Loading packages…" }));
+      try {
+        var rows = await readDrawerRows(view, function () {
+          return sb.from("client_credits").select(CREDIT_FIELDS).eq("client_id", clientId)
+            .order("purchased_at", { ascending: false });
+        });
+        if (!state.admin || state.open !== view) return;
+        list.replaceChildren(...(rows.length ? rows.map(function (row) {
+          return packageDisclosure(view, row);
+        }) : [el("p", { cls: "records-status", role: "status", text: "No packages found for this client." })]));
+      } catch (error) {
+        if (state.admin && state.open === view) showDrawerError(list, "Couldn't load this client's packages.", loadPackages);
+      }
+    }
+    loadPackages();
+  }
+
+  function packageDisclosure(view, row) {
+    var info = creditSummary(row), loaded = false, loading = false;
+    var sessions = el("div", { cls: "package-sessions" });
+    var details = el("details", { cls: "package-disclosure", ontoggle: function (event) {
+      if (event.currentTarget.open && !loaded && !loading) loadSessions();
+    } }, [
+      el("summary", {}, [
+        el("strong", { text: info.name }),
+        el("span", { cls: "package-meta", text: info.status +
+          (info.left == null ? "" : " · " + row.sessions_used + " used · " + info.left + " left") })
+      ]), sessions
+    ]);
+
+    async function loadSessions() {
+      loading = true;
+      sessions.replaceChildren(el("p", { cls: "records-status", role: "status", text: "Loading sessions…" }));
+      try {
+        var rows = await readDrawerRows(view, function () {
+          return sb.from("bookings").select("id,starts_at,status,appointment_types(name)")
+            .eq("client_id", view.clientId).eq("client_credit_id", row.id).order("starts_at", { ascending: false });
+        });
+        if (!state.admin || state.open !== view) return;
+        loaded = true;
+        sessions.replaceChildren(rows.length ? el("ul", { cls: "session-list" }, rows.map(function (booking) {
+          var type = one(booking.appointment_types);
+          return el("li", {}, [
+            el("strong", { text: type ? type.name : "Session" }),
+            el("time", { datetime: booking.starts_at, text: fmtFull(booking.starts_at) }),
+            el("span", { cls: "session-status", text: STATUS[booking.status] || booking.status })
+          ]);
+        })) : el("p", { cls: "records-status", role: "status", text: "No sessions linked to this package." }));
+      } catch (error) {
+        if (state.admin && state.open === view) showDrawerError(sessions, "Couldn't load this package's sessions.", loadSessions);
+      } finally {
+        loading = false;
+      }
+    }
+    return details;
+  }
+
   // ---------- appointment details ----------
-  function closeDrawer() { $("drawer").hidden = true; $("drawer-bg").hidden = true; state.open = null; }
-  $("drawer-close").addEventListener("click", closeDrawer);
-  $("drawer-bg").addEventListener("click", closeDrawer);
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && state.open) closeDrawer(); });
+  function showDrawer() {
+    $("drawer").hidden = false;
+    $("drawer-bg").hidden = false;
+    $("app").inert = true;
+    $("drawer-close").focus();
+  }
+  function closeDrawer(restoreFocus) {
+    var trigger = state.open && state.open.trigger;
+    $("drawer").hidden = true;
+    $("drawer-bg").hidden = true;
+    $("drawer-body").textContent = "";
+    $("app").inert = false;
+    state.open = null;
+    if (restoreFocus && trigger && trigger.isConnected) trigger.focus();
+  }
+  $("drawer-close").addEventListener("click", function () { closeDrawer(true); });
+  $("drawer-bg").addEventListener("click", function () { closeDrawer(true); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && state.open) closeDrawer(true); });
 
   function openDrawer(id) {
     var b = state.bookings.find(function (x) { return x.id === id; }); if (!b) return;
@@ -281,8 +396,7 @@
         (b.client_notes ? [{ label: "Notes", value: b.client_notes }] : []).concat(answers).map(function (a) { return [el("dt", { text: a.label }), el("dd", { text: a.value })]; }))));
     }
     if (b.internal_notes) { body.appendChild(el("h3", { text: "History" })); body.appendChild(el("p", { cls: "d-notes", text: b.internal_notes })); }
-    $("drawer").hidden = false; $("drawer-bg").hidden = false;
-    $("drawer-close").focus();
+    showDrawer();
   }
 
   function attendance(b, offer, plain) {

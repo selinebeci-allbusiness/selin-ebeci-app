@@ -66,6 +66,7 @@ button { font: inherit; color: inherit; }
 .records-status:empty { display: none; }
 .records-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .records-pages .btn:disabled { cursor: default; }
+.client-link { text-align: left; font-weight: inherit; }
 
 /* Calendar */
 .cal-view { padding: 20px 24px 40px; max-width: 1500px; margin: 0 auto; }
@@ -123,6 +124,18 @@ button { font: inherit; color: inherit; }
 .d-msg { margin: 10px 0 0; color: var(--ceramic); font-weight: 600; }
 .d-msg:empty { display: none; }
 .d-notes { white-space: pre-wrap; font-size: 13.5px; opacity: .85; }
+.client-credit-list { margin-top: 22px; }
+.package-disclosure { border-top: 1px solid var(--marble); }
+.package-disclosure:last-child { border-bottom: 1px solid var(--marble); }
+.package-disclosure summary { padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; }
+.package-disclosure summary:hover { color: var(--ceramic); }
+.package-meta { display: block; padding-left: 17px; font-size: 13px; }
+.package-sessions { margin: 0 0 12px 17px; }
+.session-list { list-style: none; padding: 0; margin: 0; background: var(--paper); border-radius: 10px; }
+.session-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 12px; }
+.session-list li + li { border-top: 1px solid var(--mist); }
+.session-list time { grid-column: 1; color: var(--ceramic); font-size: 13px; }
+.session-status { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 13px; }
 
 /* Phones and small tablets: the grid becomes a list of days */
 @media (max-width: 860px) {
