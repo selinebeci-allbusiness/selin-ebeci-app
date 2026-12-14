@@ -5,6 +5,7 @@
   var SUPABASE_URL = "https://tcglzmwtmkylvhrxxosg.supabase.co";
   var SUPABASE_KEY = "sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG"; // publishable key, safe in the browser
   var OFFERS_API = SUPABASE_URL + "/functions/v1/offers";
+  var BOOKING_PAGE = "https://www.selinebeci.com/booking/";
   var TZ = "Australia/Sydney";
   var DAYS = 35;          // one view: 5 weeks, starting 2 days ago
   var DAY = 86400000;
@@ -215,7 +216,7 @@
     $("cal-msg").textContent = "Loading…";
     var from = new Date(keyToUTC(state.start) - DAY).toISOString(), to = new Date(keyToUTC(end) + DAY).toISOString();
     var r = await sb.from("bookings")
-      .select("id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
+      .select("id,starts_at,ends_at,status,manage_token,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
         "appointment_types(name,payment_mode,price_cents,duration_minutes),calendars(name),businesses(name)," +
         "clients(first_name,last_name,email,phone),client_offers(choice,chosen_at,sent_at,paid_at),booking_answers(label,value)")
       .gte("starts_at", from).lt("starts_at", to).neq("status", "held").order("starts_at");
@@ -223,6 +224,7 @@
     state.bookings = r.data || [];
     $("cal-msg").textContent = "";
     render(end);
+    return true;
   }
 
   function render(end) {
@@ -490,6 +492,8 @@
     ].filter(Boolean);
     body.appendChild(el("dl", { cls: "d-rows" }, [].concat.apply([], rows.map(function (r) { return [el("dt", { text: r[0] }), el("dd", {}, [r[1]])]; }))));
 
+    if (b.status === "confirmed" && b.manage_token) body.appendChild(appointmentActions(b));
+
     if (isFree(b) && b.status !== "canceled") body.appendChild(attendance(b, offer));
     else if (b.status !== "canceled") body.appendChild(attendance(b, null, true));
 
@@ -501,6 +505,30 @@
     }
     if (b.internal_notes) { body.appendChild(el("h3", { text: "History" })); body.appendChild(el("p", { cls: "d-notes", text: b.internal_notes })); }
     showDrawer();
+  }
+
+  function appointmentActions(booking) {
+    var url = BOOKING_PAGE + "?token=" + encodeURIComponent(booking.manage_token);
+    function action(label, name, css) {
+      return el("a", {
+        cls: css, text: label,
+        href: url + "&do=" + name,
+        target: "_blank", rel: "noopener noreferrer",
+        onclick: function () {
+          window.addEventListener("focus", async function () {
+            if (!state.admin || state.open !== booking.id || !state.start) return;
+            if (await load() && state.admin && state.open === booking.id) {
+              if (state.bookings.some(function (row) { return row.id === booking.id; })) openDrawer(booking.id);
+              else closeDrawer(true);
+            }
+          }, { once: true });
+        },
+      });
+    }
+    return el("div", { cls: "package-book-buttons", role: "group", "aria-label": "Manage appointment" }, [
+      action("Reschedule", "reschedule", "btn small"),
+      action("Cancel booking", "cancel", "btn small ghost"),
+    ]);
   }
 
   function attendance(b, offer, plain) {
