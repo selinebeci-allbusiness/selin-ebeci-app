@@ -492,7 +492,8 @@
     ].filter(Boolean);
     body.appendChild(el("dl", { cls: "d-rows" }, [].concat.apply([], rows.map(function (r) { return [el("dt", { text: r[0] }), el("dd", {}, [r[1]])]; }))));
 
-    if (b.status === "confirmed" && b.manage_token) body.appendChild(appointmentActions(b));
+    var futureSessionWithOutcome = (b.status === "completed" || b.status === "no_show") && Date.parse(b.starts_at) > Date.now();
+    if (b.manage_token && (b.status === "confirmed" || futureSessionWithOutcome)) body.appendChild(appointmentActions(b));
 
     if (isFree(b) && b.status !== "canceled") body.appendChild(attendance(b, offer));
     else if (b.status !== "canceled") body.appendChild(attendance(b, null, true));
