@@ -5,7 +5,7 @@
   var SUPABASE_URL = "https://tcglzmwtmkylvhrxxosg.supabase.co";
   var SUPABASE_KEY = "sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG"; // publishable key, safe in the browser
   var OFFERS_API = SUPABASE_URL + "/functions/v1/offers";
-  var BOOKING_PAGE = "https://www.selinebeci.com/booking/";
+  var BOOKING_API = SUPABASE_URL + "/functions/v1/booking";
   var TZ = "Australia/Sydney";
   var DAYS = 35;          // one view: 5 weeks, starting 2 days ago
   var DAY = 86400000;
@@ -216,7 +216,7 @@
     $("cal-msg").textContent = "Loading…";
     var from = new Date(keyToUTC(state.start) - DAY).toISOString(), to = new Date(keyToUTC(end) + DAY).toISOString();
     var r = await sb.from("bookings")
-      .select("id,starts_at,ends_at,status,manage_token,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
+      .select("id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
         "appointment_types(name,payment_mode,price_cents,duration_minutes),calendars(name),businesses(name)," +
         "clients(first_name,last_name,email,phone),client_offers(choice,chosen_at,sent_at,paid_at),booking_answers(label,value)")
       .gte("starts_at", from).lt("starts_at", to).neq("status", "held").order("starts_at");
@@ -492,8 +492,7 @@
     ].filter(Boolean);
     body.appendChild(el("dl", { cls: "d-rows" }, [].concat.apply([], rows.map(function (r) { return [el("dt", { text: r[0] }), el("dd", {}, [r[1]])]; }))));
 
-    var futureSessionWithOutcome = (b.status === "completed" || b.status === "no_show") && Date.parse(b.starts_at) > Date.now();
-    if (b.manage_token && (b.status === "confirmed" || futureSessionWithOutcome)) body.appendChild(appointmentActions(b));
+    if (["confirmed", "completed", "no_show", "pending_payment"].includes(b.status)) body.appendChild(appointmentActions(b));
 
     if (isFree(b) && b.status !== "canceled") body.appendChild(attendance(b, offer));
     else if (b.status !== "canceled") body.appendChild(attendance(b, null, true));
@@ -509,27 +508,72 @@
   }
 
   function appointmentActions(booking) {
-    var url = BOOKING_PAGE + "?token=" + encodeURIComponent(booking.manage_token);
-    function action(label, name, css) {
-      return el("a", {
-        cls: css, text: label,
-        href: url + "&do=" + name,
-        target: "_blank", rel: "noopener noreferrer",
-        onclick: function () {
-          window.addEventListener("focus", async function () {
-            if (!state.admin || state.open !== booking.id || !state.start) return;
-            if (await load() && state.admin && state.open === booking.id) {
-              if (state.bookings.some(function (row) { return row.id === booking.id; })) openDrawer(booking.id);
-              else closeDrawer(true);
-            }
-          }, { once: true });
-        },
-      });
+    var box = el("div", { cls: "d-box", role: "group", "aria-label": "Manage appointment" });
+    showActions();
+    return box;
+
+    function showActions() {
+      box.replaceChildren(el("div", { cls: "package-book-buttons" }, [
+        el("button", { type: "button", cls: "btn small", text: "Reschedule", onclick: function () { showForm(false); } }),
+        el("button", { type: "button", cls: "btn small ghost", text: "Cancel booking", onclick: function () { showForm(true); } }),
+      ]));
     }
-    return el("div", { cls: "package-book-buttons", role: "group", "aria-label": "Manage appointment" }, [
-      action("Reschedule", "reschedule", "btn small"),
-      action("Cancel booking", "cancel", "btn small ghost"),
-    ]);
+
+    function showForm(cancel) {
+      var start = new Date(booking.starts_at);
+      var dateInput = el("input", { type: "date", required: true, value: dayKey(start) });
+      var timeInput = el("input", { type: "time", required: true, value: new Intl.DateTimeFormat("en-GB", {
+        timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).format(start) });
+      var confirm = el("button", { type: "submit", cls: "btn small", text: cancel ? "Confirm cancellation" : "Confirm new time" });
+      var back = el("button", { type: "button", cls: "link", text: "Back", onclick: showActions });
+      var result = el("p", { cls: "records-status", role: "status" });
+      var email = (booking.clients || {}).email;
+      var form = el("form", { cls: "package-book-form", onsubmit: submit }, [
+        el("p", { cls: "d-box-title", text: cancel ? "Cancel appointment" : "Reschedule appointment" }),
+        cancel ? el("p", { text: "Cancel " + clientName(booking) + "'s appointment on " + fmtFull(booking.starts_at) + "?" })
+          : el("div", { cls: "package-book-when" }, [
+            el("label", {}, ["New date", dateInput]),
+            el("label", {}, ["New time (Sydney)", timeInput]),
+          ]),
+        email ? el("p", { cls: "hint", text: "The client will receive an email about this change." }) : null,
+        el("div", { cls: "package-book-buttons" }, [confirm, back]),
+        result,
+      ]);
+      box.replaceChildren(form);
+      (cancel ? back : dateInput).focus();
+
+      async function submit(event) {
+        event.preventDefault();
+        if (confirm.disabled || !state.admin || state.open !== booking.id) return;
+        confirm.disabled = back.disabled = dateInput.disabled = timeInput.disabled = true;
+        result.textContent = cancel ? "Cancelling appointment…" : "Saving new time…";
+        try {
+          var payload = { action: cancel ? "admin_cancel" : "admin_reschedule", booking_id: booking.id };
+          if (!cancel) payload.local_start = dateInput.value + "T" + timeInput.value;
+          var response = await callAdminApi(BOOKING_API, payload);
+          if (!response.ok) throw new Error(response.error || "The appointment could not be updated.");
+          if (!state.admin || state.open !== booking.id) return;
+          if (!cancel) {
+            var day = dayKey(new Date(response.booking.start));
+            if (day < state.start || day >= addDays(state.start, DAYS)) state.start = addDays(day, -2);
+          }
+          if (await load() && state.admin && state.open === booking.id) openDrawer(booking.id);
+          if (state.open === booking.id) {
+            var status = $("drawer-body").querySelector(".appointment-change-status");
+            if (!status) {
+              status = el("p", { cls: "appointment-change-status d-msg", role: "status" });
+              $("drawer-body").prepend(status);
+            }
+            status.textContent = cancel ? "Appointment cancelled." : "Appointment rescheduled.";
+          }
+        } catch (error) {
+          if (state.open === booking.id) result.textContent = error.message || "The appointment could not be updated.";
+        } finally {
+          confirm.disabled = back.disabled = dateInput.disabled = timeInput.disabled = false;
+        }
+      }
+    }
   }
 
   function attendance(b, offer, plain) {
@@ -557,10 +601,11 @@
     return box;
   }
 
-  async function callOffers(payload) {
+  function callOffers(payload) { return callAdminApi(OFFERS_API, payload); }
+  async function callAdminApi(endpoint, payload) {
     var s = (await sb.auth.getSession()).data.session;
-    if (!s) { showLogin("Please sign in again."); throw new Error("signed out"); }
-    var r = await fetch(OFFERS_API, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + s.access_token }, body: JSON.stringify(payload) });
+    if (!s) { showLogin("Please sign in again."); throw new Error("Please sign in again."); }
+    var r = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + s.access_token }, body: JSON.stringify(payload) });
     return r.json();
   }
   async function setAttendance(b, attended, box, msg) {
