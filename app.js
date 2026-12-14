@@ -11,7 +11,7 @@
 
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
-  var state = { start: null, bookings: [], options: {}, open: null };
+  var state = { start: null, bookings: [], options: {}, open: null, admin: false };
 
   // ---------- small helpers ----------
   function el(tag, attrs, kids) {
@@ -34,20 +34,36 @@
   function fmtShort(iso) { return new Intl.DateTimeFormat("en-AU", { timeZone: TZ, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)); }
   function one(x) { return Array.isArray(x) ? x[0] || null : x || null; }
   function isFree(b) { var t = b.appointment_types || {}; return t.payment_mode === "free" || (t.price_cents || 0) === 0; }
-  function clientName(b) { var c = b.clients || {}; return [c.first_name, c.last_name].filter(Boolean).join(" ") || "Client"; }
+  function nameOf(c) { return [c.first_name, c.last_name].filter(Boolean).join(" ") || "Client"; }
+  function clientName(b) { return nameOf(b.clients || {}); }
   var STATUS = { confirmed: "Booked", completed: "Attended", no_show: "No show", canceled: "Cancelled", pending_payment: "Awaiting payment", held: "Held" };
 
   // ---------- sign in ----------
-  function showLogin(msg) { $("app").hidden = true; $("login").hidden = false; document.querySelector(".login-error").textContent = msg || ""; }
+  function showLogin(msg) {
+    state.admin = false;
+    state.start = null;
+    state.bookings = [];
+    state.options = {};
+    closeDrawer();
+    Object.keys(recordLists).forEach(function (id) {
+      recordLists[id].request++;
+      $(id).textContent = "";
+    });
+    $("app").hidden = true;
+    $("login").hidden = false;
+    document.querySelector(".login-error").textContent = msg || "";
+  }
   async function start() {
     var s = (await sb.auth.getSession()).data.session;
     if (!s) return showLogin();
     var admin = await sb.rpc("is_admin");
     if (admin.error || admin.data !== true) { await sb.auth.signOut(); return showLogin("This account doesn't have admin access."); }
+    state.admin = true;
     $("login").hidden = true; $("app").hidden = false;
     var o = await sb.from("offer_options").select("slug,option_number,option_title,label");
+    if (!state.admin) return;
     (o.data || []).forEach(function (x) { state.options[x.slug] = x; });
-    goToday();
+    route();
   }
   $("login-form").addEventListener("submit", async function (e) {
     e.preventDefault();
@@ -60,7 +76,116 @@
     start();
   });
   $("sign-out").addEventListener("click", async function () { await sb.auth.signOut(); showLogin(); });
-  sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT") showLogin(); });
+  // ---------- navigation and Supabase records ----------
+  var PAGE_SIZE = 40;
+  var routes = ["calendar", "clients", "packages"];
+  var recordLists = {
+    "client-list": {
+      label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
+      select: "id,first_name,last_name,email,phone,business:businesses!clients_source_business_id_fkey(name)",
+      columns: ["Client", "Email", "Phone", "Source business"],
+      cells: function (row) {
+        var business = one(row.business);
+        return [nameOf(row), row.email, row.phone, business && business.name];
+      }
+    },
+    "credit-list": {
+      label: "Client packages", table: "client_credits", request: 0, order: ["purchased_at"], newestFirst: true,
+      select: "id,sessions_total,sessions_used,purchased_at,expires_at,clients(first_name,last_name),products(name)",
+      columns: ["Client", "Package", "Total", "Used", "Left", "Expires", "Status"],
+      cells: function (row) {
+        var client = one(row.clients), product = one(row.products);
+        var left = row.sessions_total == null || row.sessions_used == null ? null : Math.max(0, row.sessions_total - row.sessions_used);
+        var expired = row.expires_at && new Date(row.expires_at) <= new Date();
+        var outcome = expired ? "Expired" : left === 0 ? "Used up" : left == null ? "—" : "Available";
+        var expiry = row.expires_at ? fmtKey(dayKey(new Date(row.expires_at)), { day: "numeric", month: "short", year: "numeric" }) : "No expiry";
+        return [client && nameOf(client), product ? product.name : "Unlinked package", row.sessions_total, row.sessions_used, left, expiry, outcome];
+      }
+    },
+    "product-list": {
+      label: "Package catalogue", table: "products", request: 0, order: ["name"],
+      select: "id,name,kind,sessions_included,price_cents,currency,billing_interval,is_active",
+      columns: ["Package", "Type", "Sessions", "Price", "Status"],
+      cells: function (row) {
+        var kinds = { package: "Package", subscription: "Subscription", gift_certificate: "Gift certificate" };
+        var currency = /^[A-Z]{3}$/.test(row.currency || "") ? row.currency : "AUD";
+        var price = new Intl.NumberFormat("en-AU", { style: "currency", currency: currency }).format(row.price_cents / 100);
+        if (row.kind === "subscription" && row.billing_interval) price += " / " + row.billing_interval;
+        return [row.name, kinds[row.kind] || row.kind, row.sessions_included, price, row.is_active ? "Active" : "Inactive"];
+      }
+    }
+  };
+
+  function route() {
+    if (!state.admin) return;
+    var view = window.location.hash.slice(1);
+    if (routes.indexOf(view) === -1) view = "calendar";
+    closeDrawer();
+    routes.forEach(function (name) { $("view-" + name).hidden = name !== view; });
+    document.querySelectorAll(".menu a").forEach(function (link) {
+      var active = link.getAttribute("href") === "#" + view;
+      link.classList.toggle("on", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    if (view === "calendar") {
+      if (state.start) load();
+      else goToday();
+    } else if (view === "clients") {
+      loadRecords("client-list", 0);
+    } else {
+      loadRecords("credit-list", 0);
+      loadRecords("product-list", 0);
+    }
+  }
+  window.addEventListener("hashchange", route);
+
+  async function loadRecords(id, page) {
+    if (!state.admin) return;
+    var list = recordLists[id], target = $(id), request = ++list.request;
+    var message = el("p", { cls: "records-status", role: "status", text: "Loading…" });
+    target.replaceChildren(message);
+    var result;
+    try {
+      var query = sb.from(list.table).select(list.select);
+      list.order.forEach(function (field) { query = query.order(field, { ascending: !list.newestFirst }); });
+      var offset = page * PAGE_SIZE;
+      result = await query.order("id").range(offset, offset + PAGE_SIZE);
+    } catch (error) {
+      result = { error: error };
+    }
+    if (!state.admin || request !== list.request) return;
+    if (result.error) {
+      message.textContent = result.error.code === "PGRST301" ? "Please sign in again." : "Couldn't load " + list.label.toLowerCase() + ".";
+      target.appendChild(el("button", { type: "button", cls: "link", text: "Try again", onclick: function () { loadRecords(id, page); } }));
+      return;
+    }
+    var rows = result.data || [];
+    if (!rows.length) {
+      if (page > 0) return loadRecords(id, page - 1);
+      message.textContent = "No " + list.label.toLowerCase() + " found.";
+      return;
+    }
+    message.textContent = "";
+    var table = el("table", { cls: "records-table" }, [
+      el("thead", {}, [el("tr", {}, list.columns.map(function (title) { return el("th", { scope: "col", text: title }); }))]),
+      el("tbody", {}, rows.slice(0, PAGE_SIZE).map(function (row) {
+        return el("tr", {}, list.cells(row).map(function (value, i) {
+          return el(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, text: value == null || value === "" ? "—" : value });
+        }));
+      }))
+    ]);
+    target.appendChild(el("div", { cls: "records-scroll", role: "region", "aria-label": list.label, tabindex: "0" }, [table]));
+    if (page === 0 && rows.length <= PAGE_SIZE) return;
+    function pageButton(label, next, disabled) {
+      return el("button", { type: "button", cls: "btn ghost small", text: label, disabled: disabled, onclick: function () { loadRecords(id, next); } });
+    }
+    target.appendChild(el("nav", { cls: "records-pages", "aria-label": list.label + " pages" }, [
+      pageButton("Previous", page - 1, page === 0),
+      el("span", { text: "Page " + (page + 1) }),
+      pageButton("Next", page + 1, rows.length <= PAGE_SIZE)
+    ]));
+  }
 
   // ---------- calendar ----------
   function goToday() { state.start = addDays(dayKey(new Date()), -2); load(); }
@@ -218,5 +343,6 @@
     var end = addDays(state.start, DAYS); render(end);
   }
 
+  sb.auth.onAuthStateChange(function (ev) { if (ev === "SIGNED_OUT") showLogin(); });
   start();
 })();

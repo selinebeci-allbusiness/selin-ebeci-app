@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="256x256" href="brand/favicon.png">
 <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;800&family=Outfit:wght@200;300;400&display=swap">
-<link rel="stylesheet" href="app.css?v=2">
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
 
@@ -30,7 +30,9 @@
   <header class="top">
     <div class="brand small"><img src="brand/selin.svg" alt="Selin"><img class="ebeci" src="brand/ebeci.svg" alt="Ebeci"></div>
     <nav class="menu" aria-label="Admin">
-      <a href="#calendar" class="on">Calendar</a>
+      <a href="#calendar" class="on" aria-current="page">Calendar</a>
+      <a href="#clients">Clients</a>
+      <a href="#packages">Packages</a>
     </nav>
     <button class="link" id="sign-out" type="button">Sign out</button>
   </header>
@@ -46,6 +48,23 @@
     <div class="cal-head" id="cal-head"></div>
     <div class="cal-grid" id="cal-grid"></div>
   </main>
+
+  <main id="view-clients" class="records-view" hidden>
+    <h1>Clients</h1>
+    <div id="client-list"></div>
+  </main>
+
+  <main id="view-packages" class="records-view" hidden>
+    <h1>Packages</h1>
+    <section class="records-section" aria-labelledby="client-packages-heading">
+      <h2 id="client-packages-heading">Client packages</h2>
+      <div id="credit-list"></div>
+    </section>
+    <section class="records-section" aria-labelledby="catalog-heading">
+      <h2 id="catalog-heading">Package catalogue</h2>
+      <div id="product-list"></div>
+    </section>
+  </main>
 </div>
 
 <!-- Appointment details -->
@@ -56,6 +75,6 @@
 </aside>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
