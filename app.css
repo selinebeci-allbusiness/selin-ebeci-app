@@ -136,6 +136,15 @@ button { font: inherit; color: inherit; }
 .session-list li + li { border-top: 1px solid var(--mist); }
 .session-list time { grid-column: 1; color: var(--ceramic); font-size: 13px; }
 .session-status { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 13px; }
+.package-actions { margin: 0 0 12px 17px; }
+.package-book-form { display: grid; gap: 12px; }
+.package-book-form label { display: grid; gap: 4px; min-width: 0; font-weight: 600; font-size: 13px; }
+.package-book-form input, .package-book-form select {
+  width: 100%; min-width: 0; padding: 8px; background: #fff; color: var(--purple);
+  border: 1px solid var(--marble); border-radius: 8px; font: inherit;
+}
+.package-book-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.package-book-buttons { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 
 /* Phones and small tablets: the grid becomes a list of days */
 @media (max-width: 860px) {

@@ -33,7 +33,7 @@
   function fmtFull(iso) { return new Intl.DateTimeFormat("en-AU", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)); }
   function fmtShort(iso) { return new Intl.DateTimeFormat("en-AU", { timeZone: TZ, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)); }
   function one(x) { return Array.isArray(x) ? x[0] || null : x || null; }
-  function isFree(b) { var t = b.appointment_types || {}; return t.payment_mode === "free" || (t.price_cents || 0) === 0; }
+  function isFree(b) { var t = b.appointment_types || {}; return !b.client_credit_id && (t.payment_mode === "free" || (t.price_cents || 0) === 0); }
   function nameOf(c) { return [c.first_name, c.last_name].filter(Boolean).join(" ") || "Client"; }
   function clientName(b) { return nameOf(b.clients || {}); }
   var STATUS = { confirmed: "Booked", completed: "Attended", no_show: "No show", canceled: "Cancelled", pending_payment: "Awaiting payment", held: "Held" };
@@ -215,7 +215,7 @@
     $("cal-msg").textContent = "Loading…";
     var from = new Date(keyToUTC(state.start) - DAY).toISOString(), to = new Date(keyToUTC(end) + DAY).toISOString();
     var r = await sb.from("bookings")
-      .select("id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
+      .select("id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
         "appointment_types(name,payment_mode,price_cents,duration_minutes),calendars(name),businesses(name)," +
         "clients(first_name,last_name,email,phone),client_offers(choice,chosen_at,sent_at,paid_at),booking_answers(label,value)")
       .gte("starts_at", from).lt("starts_at", to).neq("status", "held").order("starts_at");
@@ -306,19 +306,23 @@
   }
 
   function packageDisclosure(view, row) {
-    var info = creditSummary(row), loaded = false, loading = false;
+    var info = creditSummary(row), loaded = false, loading = false, request = 0;
     var sessions = el("div", { cls: "package-sessions" });
+    var actions = el("div", { cls: "package-actions" });
+    var meta = el("span", { cls: "package-meta" });
+    function refreshMeta() {
+      info = creditSummary(row);
+      meta.textContent = info.status + (info.left == null ? "" : " · " + row.sessions_used + " used · " + info.left + " left");
+    }
+    refreshMeta();
     var details = el("details", { cls: "package-disclosure", ontoggle: function (event) {
       if (event.currentTarget.open && !loaded && !loading) loadSessions();
     } }, [
-      el("summary", {}, [
-        el("strong", { text: info.name }),
-        el("span", { cls: "package-meta", text: info.status +
-          (info.left == null ? "" : " · " + row.sessions_used + " used · " + info.left + " left") })
-      ]), sessions
+      el("summary", {}, [el("strong", { text: info.name }), meta]), sessions, actions
     ]);
 
     async function loadSessions() {
+      var current = ++request;
       loading = true;
       sessions.replaceChildren(el("p", { cls: "records-status", role: "status", text: "Loading sessions…" }));
       try {
@@ -326,7 +330,7 @@
           return sb.from("bookings").select("id,starts_at,status,appointment_types(name)")
             .eq("client_id", view.clientId).eq("client_credit_id", row.id).order("starts_at", { ascending: false });
         });
-        if (!state.admin || state.open !== view) return;
+        if (!state.admin || state.open !== view || current !== request) return;
         loaded = true;
         sessions.replaceChildren(rows.length ? el("ul", { cls: "session-list" }, rows.map(function (booking) {
           var type = one(booking.appointment_types);
@@ -337,12 +341,112 @@
           ]);
         })) : el("p", { cls: "records-status", role: "status", text: "No sessions linked to this package." }));
       } catch (error) {
-        if (state.admin && state.open === view) showDrawerError(sessions, "Couldn't load this package's sessions.", loadSessions);
+        if (state.admin && state.open === view && current === request) showDrawerError(sessions, "Couldn't load this package's sessions.", loadSessions);
       } finally {
-        loading = false;
+        if (current === request) loading = false;
       }
     }
+
+    function showBookingButton() {
+      actions.textContent = "";
+      if (info.status !== "Active") return;
+      actions.appendChild(el("button", { type: "button", cls: "btn ghost small", text: "Create appointment",
+        onclick: function () {
+          openPackageBooking(view, row.id, actions, showBookingButton, function (booking) {
+            row.sessions_used = booking.sessions_used;
+            refreshMeta();
+            loaded = false;
+            if (details.open) loadSessions();
+          });
+        }
+      }));
+    }
+    showBookingButton();
     return details;
+  }
+
+  async function openPackageBooking(view, creditId, target, closeForm, onBooked) {
+    var message = el("p", { cls: "records-status", role: "status", text: "Loading session types…" });
+    target.replaceChildren(message);
+    var options;
+    try {
+      var response = await sb.rpc("admin_package_booking_options", { p_credit_id: creditId });
+      if (response.error) throw response.error;
+      options = response.data || [];
+    } catch (error) {
+      if (!state.admin || state.open !== view) return;
+      message.textContent = "Couldn't load session types. Please try again.";
+      target.appendChild(el("button", { type: "button", cls: "link", text: "Back", onclick: closeForm }));
+      return;
+    }
+    if (!state.admin || state.open !== view) return;
+    if (!options.length) {
+      message.textContent = "No bookable session type is available for this package.";
+      target.appendChild(el("button", { type: "button", cls: "link", text: "Back", onclick: closeForm }));
+      return;
+    }
+
+    var typeOptions = options.map(function (option) {
+      return el("option", { value: option.appointment_type_id, text: option.label + " · " + option.duration_minutes + " min" });
+    });
+    if (typeOptions.length > 1) typeOptions.unshift(el("option", { value: "", text: "Choose a session type" }));
+    var typeInput = el("select", { required: true }, typeOptions);
+    var dateInput = el("input", { type: "date", required: true, min: dayKey(new Date()) });
+    var timeInput = el("input", { type: "time", required: true });
+    var save = el("button", { type: "submit", cls: "btn small", text: "Create appointment" });
+    var cancel = el("button", { type: "button", cls: "link", text: "Cancel", onclick: closeForm });
+    var result = el("p", { cls: "records-status", role: "status" });
+    var requestId = window.crypto.randomUUID(), pending = false;
+    var form = el("form", { cls: "package-book-form", onsubmit: submit }, [
+      el("label", {}, ["Session type", typeInput]),
+      el("div", { cls: "package-book-when" }, [
+        el("label", {}, ["Date", dateInput]), el("label", {}, ["Time (Sydney)", timeInput])
+      ]),
+      el("div", { cls: "package-book-buttons" }, [save, cancel]),
+      result
+    ]);
+    target.replaceChildren(form);
+    (options.length > 1 ? typeInput : dateInput).focus();
+
+    async function submit(event) {
+      event.preventDefault();
+      if (pending || !state.admin || state.open !== view || !typeInput.value || !dateInput.value || !timeInput.value) return;
+      pending = true;
+      save.disabled = cancel.disabled = typeInput.disabled = dateInput.disabled = timeInput.disabled = true;
+      result.textContent = "Saving appointment…";
+      try {
+        var saved = await sb.rpc("admin_create_package_booking", {
+          p_credit_id: creditId, p_appointment_type_id: typeInput.value,
+          p_local_start: dateInput.value + "T" + timeInput.value, p_request_id: requestId
+        });
+        if (saved.error) throw saved.error;
+        if (!saved.data || !saved.data.id) throw new Error("No booking returned");
+        if (!state.admin || state.open !== view) return;
+        var booking = saved.data;
+        onBooked(booking);
+        target.replaceChildren(el("p", { role: "status", text: "Booked for " + fmtFull(booking.starts_at) + "." }),
+          el("button", { type: "button", cls: "btn ghost small", text: "View on Calendar", onclick: function () {
+            state.start = addDays(dayKey(new Date(booking.starts_at)), -2);
+            window.location.hash = "calendar";
+          } }));
+      } catch (error) {
+        if (state.admin && state.open === view) result.textContent = packageBookingError(error);
+      } finally {
+        pending = false;
+        save.disabled = cancel.disabled = typeInput.disabled = dateInput.disabled = timeInput.disabled = false;
+      }
+    }
+  }
+
+  function packageBookingError(error) {
+    var message = error.message || "";
+    if (error.code === "23P01" || /TIME_BOOKED|TIME_BLOCKED|TIME_CLASS/.test(message)) return "That time overlaps an appointment, class or block. Choose another time.";
+    if (/CREDIT_EXPIRED/.test(message)) return "The package expires before that appointment.";
+    if (/CREDIT_UNAVAILABLE|TYPE_UNAVAILABLE/.test(message)) return "That package or session type is no longer available.";
+    if (/PAST_START/.test(message)) return "Choose a date and time in the future.";
+    if (/AMBIGUOUS_SYDNEY_TIME/.test(message)) return "Choose another time outside the Sydney daylight-saving change.";
+    if (/REQUEST_ALREADY_USED/.test(message)) return "This form already submitted a booking. Reopen the client to check.";
+    return "Couldn't confirm the appointment. Try again to check or complete the same booking.";
   }
 
   // ---------- appointment details ----------
@@ -434,7 +538,15 @@
     box.querySelectorAll("input").forEach(function (i) { i.disabled = true; });
     msg.textContent = attended && isFree(b) && !(one(b.client_offers) || {}).sent_at ? "Saving and emailing the offers…" : "Saving…";
     try {
-      var d = await callOffers({ action: "attendance", booking_id: b.id, attended: attended });
+      var d;
+      if (b.client_credit_id) {
+        var booking = await sb.from("bookings").update({ status: attended ? "completed" : "no_show" })
+          .eq("id", b.id).eq("client_credit_id", b.client_credit_id).in("status", ["confirmed", "completed", "no_show"])
+          .select("status").maybeSingle();
+        d = booking.data || { error: "Couldn't update this package session." };
+      } else {
+        d = await callOffers({ action: "attendance", booking_id: b.id, attended: attended });
+      }
       if (d.error) { msg.textContent = d.error; box.querySelectorAll("input").forEach(function (i) { i.disabled = false; }); return; }
       b.status = d.status;
       if (d.offer) b.client_offers = d.offer;
