@@ -49,6 +49,24 @@ button { font: inherit; color: inherit; }
 .menu a { text-decoration: none; color: var(--purple); padding: 8px 14px; border-radius: var(--leaf); font-weight: 800; text-transform: uppercase; letter-spacing: .1em; font-size: 12px; }
 .menu a.on { background: var(--eucalyptus); }
 
+/* Client and package records */
+.records-view { padding: 28px 24px 40px; max-width: 1200px; margin: 0 auto; }
+.records-view h1 { font-size: 34px; }
+.records-view h2 { font-size: 23px; }
+.records-section + .records-section { margin-top: 34px; }
+.records-scroll { overflow-x: auto; background: #fff; border: 1px solid var(--marble); border-radius: var(--leaf); }
+.records-table { width: 100%; border-collapse: collapse; text-align: left; }
+.records-table th, .records-table td { padding: 11px 14px; vertical-align: top; }
+.records-table thead { background: var(--euc-tint); }
+.records-table thead th { white-space: nowrap; font-size: 13px; }
+.records-table tbody tr + tr { border-top: 1px solid var(--mist); }
+.records-table tbody th { min-width: 130px; font-weight: 800; }
+.records-table td { overflow-wrap: anywhere; }
+.records-status { margin: 0 0 10px; color: var(--ceramic); }
+.records-status:empty { display: none; }
+.records-pages { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.records-pages .btn:disabled { cursor: default; }
+
 /* Calendar */
 .cal-view { padding: 20px 24px 40px; max-width: 1500px; margin: 0 auto; }
 .cal-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -111,6 +129,7 @@ button { font: inherit; color: inherit; }
   .top { gap: 12px; padding: 10px 14px; }
   .brand.small { display: none; }
   .cal-view { padding: 14px 12px 40px; }
+  .records-view { padding: 18px 12px 40px; }
   .cal-bar h2 { min-width: 0; flex: 1; font-size: 18px; }
   .cal-head { display: none; }
   .cal-grid { grid-template-columns: 1fr; }
@@ -119,4 +138,11 @@ button { font: inherit; color: inherit; }
   .day-num .wd { display: inline; }
   .drawer { padding: 24px 20px 40px; }
   .d-rows { grid-template-columns: 100px 1fr; }
+}
+
+@media (max-width: 430px) {
+  .top { gap: 8px; padding-inline: 10px; }
+  .menu { gap: 2px; flex-wrap: wrap; }
+  .menu a { padding: 8px; letter-spacing: .04em; }
+  #sign-out { white-space: nowrap; }
 }
