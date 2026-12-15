@@ -1,5 +1,5 @@
 /* Yoga tab: Yoga with Selin at Coorabell Hall (the `yoga` schema, the same booking system as Bloom Yoga Ballina).
-   Two weeks of classes with day tabs; the class on now (or next) is open with its students. Check in / No show,
+   A month of classes with day tabs; the class on now (or next) is open with its students. Check in / No show,
    add a student at the door (an existing student's plan is used automatically, otherwise they pay by card here),
    add classes, cancel a class. Uses the signed-in admin's session; row level security lets only admins do this. */
 (function () {
@@ -20,6 +20,9 @@
   var A, el, sb, y, root, state = { start: null, day: null, classes: [], open: {}, busy: null };
   function dayKey(d) { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d); }
   function addDays(k, n) { var d = new Date(k + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  // One month at a time: from the start day to the day before the same date next month.
+  function addMonths(k, n) { var d = new Date(k + "T12:00:00Z"), day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); var last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(day, last)); return d.toISOString().slice(0, 10); }
+  function lastDay(k) { return addDays(addMonths(k, 1), -1); }
   function fmtKey(k, o) { return new Intl.DateTimeFormat("en-AU", Object.assign({ timeZone: "UTC" }, o)).format(new Date(k + "T12:00:00Z")); }
   function time(iso) { return new Intl.DateTimeFormat("en-AU", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(new Date(iso)).replace(/\s/g, "").toLowerCase(); }
   // Ballina wall-clock date + time -> ISO instant (DST-safe: works out the offset for that moment).
@@ -38,13 +41,13 @@
       state.start = dayKey(new Date());
       // Before the first class (or in a quiet fortnight), open on the next class.
       y.from("class_sessions").select("starts_at").eq("status", "scheduled").gte("starts_at", new Date().toISOString()).order("starts_at").limit(1)
-        .then(function (r) { var n = (r.data || [])[0]; if (n && dayKey(new Date(n.starts_at)) > addDays(state.start, 13)) state.start = dayKey(new Date(n.starts_at)); load(); });
+        .then(function (r) { var n = (r.data || [])[0]; if (n && dayKey(new Date(n.starts_at)) > lastDay(state.start)) state.start = dayKey(new Date(n.starts_at)); load(); });
     }
   };
 
   async function load() {
     root.replaceChildren(el("h1", { text: "Yoga at Coorabell" }), el("p", { cls: "muted", text: "Loading classes…" }));
-    var from = toIso(state.start, "00:00"), to = toIso(addDays(state.start, 14), "00:00");
+    var from = toIso(state.start, "00:00"), to = toIso(addDays(lastDay(state.start), 1), "00:00");
     var s = await y.from("class_sessions").select("id,title,status,starts_at,ends_at,capacity,cancel_reason,class_styles(name)")
       .gte("starts_at", from).lt("starts_at", to).order("starts_at");
     if (s.error) { root.replaceChildren(el("h1", { text: "Yoga at Coorabell" }), el("p", { cls: "cal-msg", text: "Classes couldn't be loaded: " + s.error.message })); return; }
@@ -61,19 +64,19 @@
     if (!state.day) {
       var first = state.classes.find(function (c) { return c.status === "scheduled"; });
       state.day = state.classes.some(function (c) { return dayKey(new Date(c.starts_at)) === today; }) || !first ? today : dayKey(new Date(first.starts_at));
-      if (state.day > addDays(state.start, 13)) state.day = state.start;
+      if (state.day > lastDay(state.start)) state.day = state.start;
     }
     render();
   }
 
   function render() {
-    var days = []; for (var i = 0; i < 14; i++) days.push(addDays(state.start, i));
+    var days = []; for (var k = state.start; k <= lastDay(state.start); k = addDays(k, 1)) days.push(k);
     var head = el("div", { cls: "y-head" }, [
       el("h1", { text: "Yoga at Coorabell" }),
       el("div", { cls: "y-nav" }, [
-        el("button", { cls: "arrow", type: "button", "aria-label": "Earlier", onclick: function () { state.start = addDays(state.start, -14); state.day = state.start; load(); } }, ["‹"]),
-        el("span", { text: fmtKey(days[0], { day: "numeric", month: "short" }) + " – " + fmtKey(days[13], { day: "numeric", month: "short", year: "numeric" }) }),
-        el("button", { cls: "arrow", type: "button", "aria-label": "Later", onclick: function () { state.start = addDays(state.start, 14); state.day = state.start; load(); } }, ["›"]),
+        el("button", { cls: "arrow", type: "button", "aria-label": "Earlier", onclick: function () { state.start = addMonths(state.start, -1); state.day = state.start; load(); } }, ["‹"]),
+        el("span", { text: fmtKey(days[0], { day: "numeric", month: "short" }) + " – " + fmtKey(days[days.length - 1], { day: "numeric", month: "short", year: "numeric" }) }),
+        el("button", { cls: "arrow", type: "button", "aria-label": "Later", onclick: function () { state.start = addDays(lastDay(state.start), 1); state.day = state.start; load(); } }, ["›"]),
         el("button", { cls: "btn ghost small", type: "button", onclick: function () { state.start = dayKey(new Date()); state.day = null; load(); } }, ["Today"]),
         el("button", { cls: "btn small", type: "button", onclick: addClassForm }, ["+ Add a class"])
       ])
@@ -91,7 +94,7 @@
     var nearest = (list.find(function (c) { return Date.parse(c.starts_at) <= now && now < Date.parse(c.ends_at); }) ||
       list.find(function (c) { return Date.parse(c.starts_at) > now; }) || list[list.length - 1] || {}).id;
     var body = list.length ? list.map(function (c) { return classCard(c, state.open[c.id] != null ? state.open[c.id] : c.id === nearest); })
-      : [el("p", { cls: "y-empty", text: classDays.length ? "No classes on this day." : "No classes in these two weeks." })];
+      : [el("p", { cls: "y-empty", text: classDays.length ? "No classes on this day." : "No classes in this month." })];
     root.replaceChildren.apply(root, [head, tabs].concat(body));
   }
 
@@ -311,7 +314,7 @@
       }
       var r = await y.from("class_sessions").insert(rows);
       if (r.error) { f.querySelector("button").disabled = false; msg.className = "y-msg bad"; msg.textContent = r.error.message; return; }
-      m.close(); state.day = d.date; if (d.date < state.start || d.date > addDays(state.start, 13)) state.start = d.date; load();
+      m.close(); state.day = d.date; if (d.date < state.start || d.date > lastDay(state.start)) state.start = d.date; load();
     });
     m.body.append(f, msg);
   }

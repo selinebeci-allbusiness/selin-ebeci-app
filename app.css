@@ -196,7 +196,7 @@ button { font: inherit; color: inherit; }
 .y-head h1 { margin: 0; }
 .y-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .y-nav .arrow { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--marble); background: #fff; cursor: pointer; font-size: 18px; }
-.y-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 16px; }
+.y-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; margin-bottom: 16px; }
 .y-day { border: 1px solid var(--marble); background: #fff; border-radius: 10px 0; padding: 4px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .y-day small { font-size: 11px; opacity: .7; } .y-day b { font-size: 15px; }
 .y-day:not(.has) { opacity: .45; }
