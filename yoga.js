@@ -34,8 +34,11 @@
   window.SbYoga = {
     show: function () {
       A = window.SbAdmin; el = A.el; sb = A.sb; y = sb.schema("yoga"); root = document.getElementById("view-yoga");
-      if (!state.start) state.start = dayKey(new Date());
-      load();
+      if (state.start) return load();
+      state.start = dayKey(new Date());
+      // Before the first class (or in a quiet fortnight), open on the next class.
+      y.from("class_sessions").select("starts_at").eq("status", "scheduled").gte("starts_at", new Date().toISOString()).order("starts_at").limit(1)
+        .then(function (r) { var n = (r.data || [])[0]; if (n && dayKey(new Date(n.starts_at)) > addDays(state.start, 13)) state.start = dayKey(new Date(n.starts_at)); load(); });
     }
   };
 
