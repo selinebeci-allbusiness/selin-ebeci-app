@@ -93,7 +93,7 @@
   $("sign-out").addEventListener("click", async function () { await sb.auth.signOut(); showLogin(); });
   // ---------- navigation and Supabase records ----------
   var PAGE_SIZE = 40;
-  var routes = ["calendar", "clients", "packages", "settings"];
+  var routes = ["calendar", "clients", "packages", "yoga", "settings"];
   var recordLists = {
     "client-list": {
       label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
@@ -146,6 +146,8 @@
       else goToday();
     } else if (view === "clients") {
       loadRecords("client-list", 0);
+    } else if (view === "yoga") {
+      if (window.SbYoga) window.SbYoga.show();
     } else if (view === "settings") {
       if (window.SbSettings) window.SbSettings.show();
     } else {

@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="256x256" href="brand/favicon.png">
 <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;800&family=Outfit:wght@200;300;400&display=swap">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 
@@ -33,6 +33,7 @@
       <a href="#calendar" class="on" aria-current="page">Calendar</a>
       <a href="#clients">Clients</a>
       <a href="#packages">Packages</a>
+      <a href="#yoga">Yoga</a>
       <a href="#settings">Settings</a>
     </nav>
     <button class="link" id="sign-out" type="button">Sign out</button>
@@ -54,6 +55,8 @@
     <h1>Clients</h1>
     <div id="client-list"></div>
   </main>
+
+  <main id="view-yoga" class="records-view yoga-view" hidden></main>
 
   <main id="view-settings" class="records-view" hidden></main>
 
@@ -78,7 +81,8 @@
 </aside>
 
 <script src="vendor/supabase-2.120.0.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 <script src="settings.js?v=1"></script>
+<script src="yoga.js?v=1"></script>
 </body>
 </html>
