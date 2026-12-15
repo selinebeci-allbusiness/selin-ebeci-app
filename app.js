@@ -12,6 +12,7 @@
 
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
   var $ = function (id) { return document.getElementById(id); };
+  window.SbAdmin = { sb: sb, el: function () { return el.apply(null, arguments); } }; // for settings.js
   var state = { start: null, bookings: [], options: {}, open: null, admin: false };
 
   // ---------- small helpers ----------
@@ -92,7 +93,7 @@
   $("sign-out").addEventListener("click", async function () { await sb.auth.signOut(); showLogin(); });
   // ---------- navigation and Supabase records ----------
   var PAGE_SIZE = 40;
-  var routes = ["calendar", "clients", "packages"];
+  var routes = ["calendar", "clients", "packages", "settings"];
   var recordLists = {
     "client-list": {
       label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
@@ -145,6 +146,8 @@
       else goToday();
     } else if (view === "clients") {
       loadRecords("client-list", 0);
+    } else if (view === "settings") {
+      if (window.SbSettings) window.SbSettings.show();
     } else {
       loadRecords("credit-list", 0);
       loadRecords("product-list", 0);
