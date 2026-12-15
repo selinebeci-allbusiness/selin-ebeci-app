@@ -78,7 +78,10 @@
         el("button", { cls: "btn small", type: "button", onclick: addClassForm }, ["+ Add a class"])
       ])
     ]);
-    var tabs = el("div", { cls: "y-days" }, days.map(function (k) {
+    // Only the days that have a class (Thursdays and Saturdays), not every day of the fortnight.
+    var classDays = days.filter(function (k) { return state.classes.some(function (c) { return dayKey(new Date(c.starts_at)) === k; }); });
+    if (classDays.length && classDays.indexOf(state.day) < 0) state.day = classDays.find(function (k) { return k >= dayKey(new Date()); }) || classDays[0];
+    var tabs = el("div", { cls: "y-days" }, classDays.map(function (k) {
       var n = state.classes.filter(function (c) { return dayKey(new Date(c.starts_at)) === k && c.status === "scheduled"; }).length;
       return el("button", { type: "button", cls: "y-day" + (k === state.day ? " on" : "") + (n ? " has" : ""), title: fmtKey(k, { weekday: "long", day: "numeric", month: "long" }),
         onclick: function () { state.day = k; render(); } }, [el("small", { text: fmtKey(k, { weekday: "short" }).slice(0, 2).toUpperCase() }), el("b", { text: String(+k.slice(8)) })]);
@@ -88,7 +91,7 @@
     var nearest = (list.find(function (c) { return Date.parse(c.starts_at) <= now && now < Date.parse(c.ends_at); }) ||
       list.find(function (c) { return Date.parse(c.starts_at) > now; }) || list[list.length - 1] || {}).id;
     var body = list.length ? list.map(function (c) { return classCard(c, state.open[c.id] != null ? state.open[c.id] : c.id === nearest); })
-      : [el("p", { cls: "y-empty", text: "No classes on this day." })];
+      : [el("p", { cls: "y-empty", text: classDays.length ? "No classes on this day." : "No classes in these two weeks." })];
     root.replaceChildren.apply(root, [head, tabs].concat(body));
   }
 
