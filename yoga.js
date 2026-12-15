@@ -289,7 +289,7 @@
       el("label", {}, ["Date", el("input", { name: "date", type: "date", required: true, value: state.day || dayKey(new Date()) })]),
       el("label", {}, ["Start time", el("input", { name: "time", type: "time", required: true, value: "07:30" })]),
       el("label", {}, ["Length (minutes)", el("input", { name: "mins", type: "number", min: "15", step: "5", required: true, value: "60" })]),
-      el("label", {}, ["Spots", el("input", { name: "cap", type: "number", min: "1", required: true, value: "15" })]),
+      el("label", {}, ["Spots", el("input", { name: "cap", type: "number", min: "1", required: true, value: "40" })]),
       el("label", {}, ["Name (optional)", el("input", { name: "title", placeholder: "Yoga with Selin" })]),
       el("label", { cls: "y-check" }, [el("input", { name: "weeks", type: "checkbox" }), " Repeat weekly for 12 weeks"]),
       el("button", { cls: "btn", type: "submit" }, ["Add"])
