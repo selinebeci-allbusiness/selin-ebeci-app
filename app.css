@@ -260,10 +260,10 @@ button { font: inherit; color: inherit; }
 .sd-day.weekly .sd-hours { opacity: .6; }
 .sd-day.own .sd-hours { font-weight: 700; }
 .sd-none { font-style: italic; }
-.sd-edit { position: absolute; top: calc(100% + 4px); left: -2px; width: 340px; max-width: 86vw; background: #fff; border: 2px solid var(--purple); border-radius: 14px 0; padding: 14px; box-shadow: 0 12px 32px rgba(77, 73, 83, .22); cursor: default; }
+.sd-edit { position: absolute; top: calc(100% + 4px); left: -2px; width: 370px; max-width: 92vw; background: #fff; border: 2px solid var(--purple); border-radius: 14px 0; padding: 14px; box-shadow: 0 12px 32px rgba(77, 73, 83, .22); cursor: default; }
 .sd-edit.right { left: auto; right: -2px; }
 .sd-edit-title { font-weight: 800; margin: 0 0 8px; font-size: 15px; }
-.sd-edit .set-range input { width: 100px; }
+.sd-edit .set-range input { width: 122px; }
 .sd-edit-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
 .sd-edit-btns .link { font-size: 13.5px; }
 .sd-edit .set-msg { margin-top: 6px; }
