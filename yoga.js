@@ -81,7 +81,7 @@
         el("button", { cls: "btn small", type: "button", onclick: addClassForm }, ["+ Add a class"])
       ])
     ]);
-    // Only the days that have a class (Thursdays and Saturdays), not every day of the fortnight.
+    // Only the days that have a class (Tuesdays, Thursdays and Saturdays), not every day of the fortnight.
     var classDays = days.filter(function (k) { return state.classes.some(function (c) { return dayKey(new Date(c.starts_at)) === k; }); });
     if (classDays.length && classDays.indexOf(state.day) < 0) state.day = classDays.find(function (k) { return k >= dayKey(new Date()); }) || classDays[0];
     var tabs = el("div", { cls: "y-days" }, classDays.map(function (k) {
