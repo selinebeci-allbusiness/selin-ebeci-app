@@ -1,12 +1,13 @@
-/* Settings tab: weekly availability for each booking calendar, and the coupon list.
+/* Settings tab: weekly hours for each booking calendar (Online, Byron Bay), specific dates that replace the weekly
+   hours for a day (a calendar of dates for each), and the coupon list.
    Uses the signed-in admin's Supabase session (row level security lets only admins change these tables). */
 (function () {
   "use strict";
   var DAYS = [["Monday", 1], ["Tuesday", 2], ["Wednesday", 3], ["Thursday", 4], ["Friday", 5], ["Saturday", 6], ["Sunday", 0]];
+  // One calendar for online sessions (free strategy + paid sessions) and one for Byron Bay.
   var CALENDARS = [
-    { slug: "sessions-online", title: "Package sessions: Online", note: "90-minute sessions on Google Meet. A range needs at least 1 hour 30 minutes for one session.", min: 90 },
-    { slug: "sessions-byron", title: "Package sessions: In person, Byron Bay", note: "90-minute sessions at 2/4 Ti-Tree Place. A range needs at least 1 hour 30 minutes for one session.", min: 90 },
-    { slug: "online", title: "Free strategy session (online)", note: "30-minute free sessions. Each 30 minutes of a range is one bookable time.", min: 30 },
+    { slug: "online", title: "Online", note: "Free 30-minute strategy sessions and 90-minute sessions on Google Meet. A 90-minute session only fits into a range of at least 1 hour 30 minutes.", min: 30 },
+    { slug: "sessions-byron", title: "In person, Byron Bay", note: "Free strategy sessions and 90-minute sessions at 2/4 Ti-Tree Place. A 90-minute session only fits into a range of at least 1 hour 30 minutes.", min: 30 },
   ];
   function today() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date()); }
   function hhmm(t) { return String(t || "").slice(0, 5); }
@@ -28,13 +29,23 @@
 
       // ---------- availability ----------
       var avail = el("section", { cls: "records-section", "aria-labelledby": "avail-h" }, [
-        el("h2", { id: "avail-h", text: "Your availability" }),
-        el("p", { cls: "set-lead", text: "The weekly hours clients can book, in Sydney time. Clients see up to 7 days ahead. Changes apply straight away to new bookings; existing bookings stay as they are." }),
+        el("h2", { id: "avail-h", text: "Your weekly hours" }),
+        el("p", { cls: "set-lead", text: "Your usual hours each week, in Sydney time. Changes apply straight away to new bookings; existing bookings stay as they are. A booking in one calendar blocks the same time in the other." }),
       ]);
       var cards = el("div", { cls: "set-cards" });
       avail.appendChild(cards);
       root.appendChild(avail);
       CALENDARS.forEach(function (c) { cards.appendChild(calendarCard(c)); });
+
+      // ---------- specific dates ----------
+      var dates = el("section", { cls: "records-section", "aria-labelledby": "dates-h" }, [
+        el("h2", { id: "dates-h", text: "Specific dates" }),
+        el("p", { cls: "set-lead", text: "Pick a date to give it different hours, or to make it unavailable. A date set here replaces your weekly hours for that day only. Marked dates have their own hours." }),
+      ]);
+      var dateCards = el("div", { cls: "set-cards" });
+      dates.appendChild(dateCards);
+      root.appendChild(dates);
+      CALENDARS.forEach(function (c) { dateCards.appendChild(datesCard(c)); });
 
       // ---------- coupons ----------
       var coupons = el("section", { cls: "records-section", "aria-labelledby": "coupons-h" }, [
@@ -44,6 +55,15 @@
       coupons.appendChild(couponBox);
       root.appendChild(coupons);
       loadCoupons(couponBox);
+
+      function rangeRow(s, e, msg) {
+        var a = el("input", { type: "time", step: "1800", value: s, "aria-label": "From" });
+        var b = el("input", { type: "time", step: "1800", value: e, "aria-label": "To" });
+        [a, b].forEach(function (i) { i.addEventListener("change", function () { msg.textContent = "Not saved yet."; }); });
+        var row = el("div", { cls: "set-range" }, [a, el("span", { text: "to" }), b]);
+        row.appendChild(el("button", { type: "button", cls: "set-x", "aria-label": "Remove these hours", text: "×", onclick: function () { row.remove(); msg.textContent = "Not saved yet."; } }));
+        return row;
+      }
 
       function calendarCard(c) {
         var card = el("div", { cls: "set-card" }, [el("h3", { text: c.title }), el("p", { cls: "set-note", text: c.note })]);
@@ -129,6 +149,140 @@
           }
           save.disabled = false;
         });
+        load();
+        return card;
+      }
+
+      function datesCard(c) {
+        var DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        var card = el("div", { cls: "set-card" }, [el("h3", { text: c.title })]);
+        var head = el("div", { cls: "sd-head" });
+        var grid = el("div", { cls: "sd-grid", role: "grid" });
+        var editor = el("div", { cls: "sd-editor", hidden: true });
+        card.appendChild(head); card.appendChild(grid); card.appendChild(editor);
+        var cal = null, weekly = {}, own = {}, month = today().slice(0, 7), picked = null;
+
+        function keyOf(y, m, d) { return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0"); }
+        function wdOf(k) { var p = k.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
+        function label(k, opts) { var p = k.split("-"); return new Intl.DateTimeFormat("en-AU", Object.assign({ timeZone: "UTC" }, opts)).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))); }
+        function rangesText(list) { return list && list.length ? list.map(function (r) { return nice(r.start) + " to " + nice(r.end); }).join(", ") : "no hours"; }
+        function shortText(list) { return !list.length ? "Off" : list.length > 1 ? list.length + " times" : nice(list[0].start) + "–" + nice(list[0].end); }
+
+        async function load() {
+          var r = await sb.from("calendars").select("id,name,default_location_id").eq("slug", c.slug).maybeSingle();
+          if (r.error || !r.data) { grid.textContent = "Couldn't load this calendar."; return; }
+          cal = r.data;
+          var w = await sb.from("availability_window_calendars").select("window_id, availability_windows(id,weekday,specific_date,start_time,end_time,valid_until)").eq("calendar_id", cal.id);
+          var d = await sb.from("availability_days").select("day").eq("calendar_id", cal.id).gte("day", today());
+          if (w.error || d.error) { grid.textContent = "Couldn't load the dates: " + (w.error || d.error).message; return; }
+          weekly = {}; own = {};
+          (d.data || []).forEach(function (x) { own[x.day] = own[x.day] || { ranges: [], ids: [] }; });
+          (w.data || []).forEach(function (x) {
+            var win = Array.isArray(x.availability_windows) ? x.availability_windows[0] : x.availability_windows;
+            if (!win) return;
+            var r2 = { start: hhmm(win.start_time), end: hhmm(win.end_time) };
+            if (win.specific_date) {
+              if (win.specific_date < today()) return;
+              var o = own[win.specific_date] = own[win.specific_date] || { ranges: [], ids: [] };
+              o.ranges.push(r2); o.ids.push(win.id);
+            } else if (!win.valid_until || win.valid_until >= today()) (weekly[win.weekday] = weekly[win.weekday] || []).push(r2);
+          });
+          Object.keys(own).forEach(function (k) { own[k].ranges.sort(function (a, b) { return a.start.localeCompare(b.start); }); });
+          Object.keys(weekly).forEach(function (k) { weekly[k].sort(function (a, b) { return a.start.localeCompare(b.start); }); });
+          draw();
+        }
+
+        function draw() {
+          var y = +month.slice(0, 4), m = +month.slice(5, 7), t = today();
+          head.textContent = "";
+          var canBack = month > t.slice(0, 7);
+          head.appendChild(el("button", { type: "button", cls: "sd-nav", "aria-label": "Previous month", disabled: !canBack, text: "‹", onclick: function () { month = shift(-1); draw(); } }));
+          head.appendChild(el("div", { cls: "sd-month", text: label(keyOf(y, m, 1), { month: "long", year: "numeric" }) }));
+          head.appendChild(el("button", { type: "button", cls: "sd-nav", "aria-label": "Next month", text: "›", onclick: function () { month = shift(1); draw(); } }));
+          grid.textContent = "";
+          DOW.forEach(function (n) { grid.appendChild(el("div", { cls: "sd-dow", text: n })); });
+          var first = (wdOf(keyOf(y, m, 1)) + 6) % 7, last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+          for (var i = 0; i < first; i++) grid.appendChild(el("div", { cls: "sd-blank" }));
+          for (var dd = 1; dd <= last; dd++) (function (k) {
+            var o = own[k], past = k < t;
+            var cell = el("button", { type: "button", cls: "sd-day" + (o ? " own" : "") + (o && !o.ranges.length ? " off" : "") + (k === t ? " today" : "") + (k === picked ? " picked" : ""),
+              disabled: past, "aria-label": label(k, { weekday: "long", day: "numeric", month: "long" }) + (o ? ", " + (o.ranges.length ? "own hours " + rangesText(o.ranges) : "unavailable") : ""),
+              onclick: function () { picked = k; draw(); edit(k); } }, [el("span", { cls: "sd-num", text: String(+k.slice(8)) })]);
+            if (o) cell.appendChild(el("span", { cls: "sd-tag", text: shortText(o.ranges) }));
+            grid.appendChild(cell);
+          })(keyOf(y, m, dd));
+        }
+        function shift(n) { var y = +month.slice(0, 4), m = +month.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + String(m + 1).padStart(2, "0"); }
+
+        function edit(k) {
+          var o = own[k], wk = weekly[wdOf(k)] || [];
+          editor.hidden = false; editor.textContent = "";
+          editor.appendChild(el("h4", { text: label(k, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }));
+          var name = "sd-" + c.slug + "-" + k, mode = !o ? "weekly" : o.ranges.length ? "hours" : "off";
+          var list = el("div", { cls: "set-ranges" }), msg = el("p", { cls: "set-msg", role: "status" });
+          function opt(v, text) {
+            var i = el("input", { type: "radio", name: name, value: v, checked: mode === v });
+            i.addEventListener("change", function () { mode = v; list.hidden = v !== "hours"; msg.textContent = "Not saved yet."; if (v === "hours" && !list.querySelector(".set-range")) list.insertBefore(rangeRow(wk[0] ? wk[0].start : "10:00", wk[0] ? wk[0].end : "12:00", msg), list.lastChild); });
+            return el("label", { cls: "sd-opt" }, [i, " ", text]);
+          }
+          editor.appendChild(opt("weekly", "Weekly hours (" + rangesText(wk) + ")"));
+          editor.appendChild(opt("hours", "Different hours on this date"));
+          editor.appendChild(opt("off", "Not available on this date"));
+          (o && o.ranges.length ? o.ranges : []).forEach(function (r) { list.appendChild(rangeRow(r.start, r.end, msg)); });
+          list.appendChild(el("button", { type: "button", cls: "link set-add", text: "+ Add hours", onclick: function (e) {
+            var rs = list.querySelectorAll(".set-range"), prev = rs.length ? rs[rs.length - 1].querySelectorAll("input")[1].value : "";
+            var s2 = prev || "10:00", e2 = String(Math.min(23, +s2.slice(0, 2) + 2)).padStart(2, "0") + s2.slice(2);
+            list.insertBefore(rangeRow(s2, e2, msg), e.currentTarget); msg.textContent = "Not saved yet.";
+          } }));
+          list.hidden = mode !== "hours";
+          editor.appendChild(list);
+          var save = el("button", { type: "button", cls: "btn small", text: "Save this date" });
+          editor.appendChild(el("div", { cls: "set-actions" }, [save, msg]));
+          save.addEventListener("click", async function () {
+            var out = [], problem = "";
+            list.querySelectorAll(".set-bad").forEach(function (n) { n.classList.remove("set-bad"); });
+            if (mode === "hours") {
+              list.querySelectorAll(".set-range").forEach(function (r) {
+                var i = r.querySelectorAll("input"), s2 = i[0].value, e2 = i[1].value;
+                if (!s2 || !e2 || mins(e2) <= mins(s2)) { r.classList.add("set-bad"); problem = problem || "The end time must be after the start time."; return; }
+                if (mins(e2) - mins(s2) < c.min) { r.classList.add("set-bad"); problem = problem || nice(s2) + " to " + nice(e2) + " is too short for a session."; return; }
+                out.push({ start: s2, end: e2 });
+              });
+              if (!problem && !out.length) problem = "Add the hours for this date, or choose Not available.";
+            }
+            if (problem) { msg.textContent = problem; return; }
+            save.disabled = true; msg.textContent = "Saving…";
+            try {
+              var oldIds = o ? o.ids : [];
+              if (mode === "weekly") {
+                var dd2 = await sb.from("availability_days").delete().eq("calendar_id", cal.id).eq("day", k);
+                if (dd2.error) throw dd2.error;
+              } else {
+                var up = await sb.from("availability_days").upsert({ calendar_id: cal.id, day: k }, { onConflict: "calendar_id,day" });
+                if (up.error) throw up.error;
+                if (out.length) {
+                  var ins = await sb.from("availability_windows").insert(out.map(function (x) {
+                    return { label: cal.name + " " + k, specific_date: k, start_time: x.start, end_time: x.end, location_id: cal.default_location_id };
+                  })).select("id");
+                  if (ins.error) throw ins.error;
+                  var link = await sb.from("availability_window_calendars").insert(ins.data.map(function (x) { return { window_id: x.id, calendar_id: cal.id }; }));
+                  if (link.error) throw link.error;
+                }
+              }
+              if (oldIds.length) {
+                var un = await sb.from("availability_window_calendars").delete().eq("calendar_id", cal.id).in("window_id", oldIds);
+                if (un.error) throw un.error;
+                var del = await sb.from("availability_windows").delete().in("id", oldIds);
+                if (del.error) throw del.error;
+              }
+              await load(); edit(k);
+              editor.querySelector(".set-msg").textContent = mode === "weekly" ? "Saved. This date uses your weekly hours." : mode === "off" ? "Saved. Clients can't book this date." : "Saved. Clients now see these hours on this date.";
+            } catch (err) {
+              msg.textContent = "Couldn't save: " + (err.message || err) + ". Please try again.";
+              save.disabled = false;
+            }
+          });
+        }
         load();
         return card;
       }
