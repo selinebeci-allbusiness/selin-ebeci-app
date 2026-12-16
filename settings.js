@@ -40,9 +40,9 @@
       // ---------- specific dates ----------
       var dates = el("section", { cls: "records-section", "aria-labelledby": "dates-h" }, [
         el("h2", { id: "dates-h", text: "Specific dates" }),
-        el("p", { cls: "set-lead", text: "Pick a date to give it different hours, or to make it unavailable. A date set here replaces your weekly hours for that day only. Marked dates have their own hours." }),
+        el("p", { cls: "set-lead", text: "Each date shows its hours. Faded hours come from your weekly hours. Click a date to change its hours; the new hours replace the weekly hours for that date only. Existing bookings stay as they are." }),
       ]);
-      var dateCards = el("div", { cls: "set-cards" });
+      var dateCards = el("div", { cls: "sd-cards" });
       dates.appendChild(dateCards);
       root.appendChild(dates);
       CALENDARS.forEach(function (c) { dateCards.appendChild(datesCard(c)); });
@@ -153,20 +153,22 @@
         return card;
       }
 
+      // A month calendar for one booking calendar. Each date shows its hours: the weekly hours (faded) or its own hours.
+      // Click a date to change its hours right there; they replace the weekly hours for that date only.
       function datesCard(c) {
         var DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-        var card = el("div", { cls: "set-card" }, [el("h3", { text: c.title })]);
+        var card = el("div", { cls: "set-card sd-card" }, [el("h3", { text: c.title })]);
         var head = el("div", { cls: "sd-head" });
-        var grid = el("div", { cls: "sd-grid", role: "grid" });
-        var editor = el("div", { cls: "sd-editor", hidden: true });
-        card.appendChild(head); card.appendChild(grid); card.appendChild(editor);
-        var cal = null, weekly = {}, own = {}, month = today().slice(0, 7), picked = null;
+        var legend = el("p", { cls: "sd-legend" }, [
+          el("span", { cls: "sd-key weekly", text: "Weekly hours" }), el("span", { cls: "sd-key own", text: "Own hours for that date" }), el("span", { cls: "sd-key off", text: "Not available" })]);
+        var grid = el("div", { cls: "sd-grid" });
+        card.appendChild(head); card.appendChild(legend); card.appendChild(grid);
+        var cal = null, weekly = {}, own = {}, month = today().slice(0, 7), open = null;
 
         function keyOf(y, m, d) { return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0"); }
         function wdOf(k) { var p = k.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
         function label(k, opts) { var p = k.split("-"); return new Intl.DateTimeFormat("en-AU", Object.assign({ timeZone: "UTC" }, opts)).format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]))); }
-        function rangesText(list) { return list && list.length ? list.map(function (r) { return nice(r.start) + " to " + nice(r.end); }).join(", ") : "no hours"; }
-        function shortText(list) { return !list.length ? "Off" : list.length > 1 ? list.length + " times" : nice(list[0].start) + "–" + nice(list[0].end); }
+        function short(t) { return nice(t).replace(":00", ""); }
 
         async function load() {
           var r = await sb.from("calendars").select("id,name,default_location_id").eq("slug", c.slug).maybeSingle();
@@ -187,101 +189,126 @@
               o.ranges.push(r2); o.ids.push(win.id);
             } else if (!win.valid_until || win.valid_until >= today()) (weekly[win.weekday] = weekly[win.weekday] || []).push(r2);
           });
-          Object.keys(own).forEach(function (k) { own[k].ranges.sort(function (a, b) { return a.start.localeCompare(b.start); }); });
-          Object.keys(weekly).forEach(function (k) { weekly[k].sort(function (a, b) { return a.start.localeCompare(b.start); }); });
+          var byStart = function (a, b) { return a.start.localeCompare(b.start); };
+          Object.keys(own).forEach(function (k) { own[k].ranges.sort(byStart); });
+          Object.keys(weekly).forEach(function (k) { weekly[k].sort(byStart); });
           draw();
         }
+        function shift(n) { var y = +month.slice(0, 4), m = +month.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + String(m + 1).padStart(2, "0"); }
 
         function draw() {
           var y = +month.slice(0, 4), m = +month.slice(5, 7), t = today();
           head.textContent = "";
-          var canBack = month > t.slice(0, 7);
-          head.appendChild(el("button", { type: "button", cls: "sd-nav", "aria-label": "Previous month", disabled: !canBack, text: "‹", onclick: function () { month = shift(-1); draw(); } }));
+          head.appendChild(el("button", { type: "button", cls: "sd-nav", "aria-label": "Previous month", disabled: month <= t.slice(0, 7), text: "‹", onclick: function () { month = shift(-1); open = null; draw(); } }));
           head.appendChild(el("div", { cls: "sd-month", text: label(keyOf(y, m, 1), { month: "long", year: "numeric" }) }));
-          head.appendChild(el("button", { type: "button", cls: "sd-nav", "aria-label": "Next month", text: "›", onclick: function () { month = shift(1); draw(); } }));
+          head.appendChild(el("button", { type: "button", cls: "sd-nav", "aria-label": "Next month", text: "›", onclick: function () { month = shift(1); open = null; draw(); } }));
           grid.textContent = "";
           DOW.forEach(function (n) { grid.appendChild(el("div", { cls: "sd-dow", text: n })); });
           var first = (wdOf(keyOf(y, m, 1)) + 6) % 7, last = new Date(Date.UTC(y, m, 0)).getUTCDate();
           for (var i = 0; i < first; i++) grid.appendChild(el("div", { cls: "sd-blank" }));
-          for (var dd = 1; dd <= last; dd++) (function (k) {
-            var o = own[k], past = k < t;
-            var cell = el("button", { type: "button", cls: "sd-day" + (o ? " own" : "") + (o && !o.ranges.length ? " off" : "") + (k === t ? " today" : "") + (k === picked ? " picked" : ""),
-              disabled: past, "aria-label": label(k, { weekday: "long", day: "numeric", month: "long" }) + (o ? ", " + (o.ranges.length ? "own hours " + rangesText(o.ranges) : "unavailable") : ""),
-              onclick: function () { picked = k; draw(); edit(k); } }, [el("span", { cls: "sd-num", text: String(+k.slice(8)) })]);
-            if (o) cell.appendChild(el("span", { cls: "sd-tag", text: shortText(o.ranges) }));
-            grid.appendChild(cell);
-          })(keyOf(y, m, dd));
+          for (var dd = 1; dd <= last; dd++) grid.appendChild(cell(keyOf(y, m, dd)));
         }
-        function shift(n) { var y = +month.slice(0, 4), m = +month.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + String(m + 1).padStart(2, "0"); }
 
-        function edit(k) {
-          var o = own[k], wk = weekly[wdOf(k)] || [];
-          editor.hidden = false; editor.textContent = "";
-          editor.appendChild(el("h4", { text: label(k, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) }));
-          var name = "sd-" + c.slug + "-" + k, mode = !o ? "weekly" : o.ranges.length ? "hours" : "off";
-          var list = el("div", { cls: "set-ranges" }), msg = el("p", { cls: "set-msg", role: "status" });
-          function opt(v, text) {
-            var i = el("input", { type: "radio", name: name, value: v, checked: mode === v });
-            i.addEventListener("change", function () { mode = v; list.hidden = v !== "hours"; msg.textContent = "Not saved yet."; if (v === "hours" && !list.querySelector(".set-range")) list.insertBefore(rangeRow(wk[0] ? wk[0].start : "10:00", wk[0] ? wk[0].end : "12:00", msg), list.lastChild); });
-            return el("label", { cls: "sd-opt" }, [i, " ", text]);
+        function cell(k) {
+          var t = today(), past = k < t, o = own[k], wk = weekly[wdOf(k)] || [];
+          var kind = o ? (o.ranges.length ? "own" : "off") : "weekly";
+          var box = el("div", { cls: "sd-day " + kind + (past ? " past" : "") + (k === t ? " today" : "") + (open === k ? " editing" : "") });
+          box.appendChild(el("div", { cls: "sd-num", text: String(+k.slice(8)) }));
+          var list = el("div", { cls: "sd-hours" });
+          var ranges = o ? o.ranges : wk;
+          if (kind === "off") list.appendChild(el("span", { cls: "sd-none", text: "Not available" }));
+          else if (!ranges.length) list.appendChild(el("span", { cls: "sd-none", text: "No hours" }));
+          else ranges.forEach(function (r) { list.appendChild(el("span", { text: short(r.start) + "–" + short(r.end) })); });
+          box.appendChild(list);
+          if (open === k && !past) {
+            var ed = editor(k);
+            if ((wdOf(k) + 6) % 7 >= 4) ed.classList.add("right");
+            box.appendChild(ed);
+            return box;
           }
-          editor.appendChild(opt("weekly", "Weekly hours (" + rangesText(wk) + ")"));
-          editor.appendChild(opt("hours", "Different hours on this date"));
-          editor.appendChild(opt("off", "Not available on this date"));
-          (o && o.ranges.length ? o.ranges : []).forEach(function (r) { list.appendChild(rangeRow(r.start, r.end, msg)); });
-          list.appendChild(el("button", { type: "button", cls: "link set-add", text: "+ Add hours", onclick: function (e) {
+          if (!past) {
+            box.setAttribute("role", "button"); box.tabIndex = 0;
+            box.setAttribute("aria-label", "Change hours for " + label(k, { weekday: "long", day: "numeric", month: "long" }));
+            var go = function () { open = k; draw(); var f = grid.querySelector(".sd-day.editing input"); if (f) f.focus(); };
+            box.addEventListener("click", go);
+            box.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+          }
+          return box;
+        }
+
+        // The hours of one date, edited inside its box. Starts from its own hours, else the weekly hours.
+        function editor(k) {
+          var o = own[k], wk = weekly[wdOf(k)] || [];
+          var wrap = el("div", { cls: "sd-edit" });
+          wrap.addEventListener("click", function (e) { e.stopPropagation(); });
+          var msg = el("p", { cls: "set-msg", role: "status" });
+          var list = el("div", { cls: "set-ranges" });
+          var start = o ? o.ranges : wk;
+          start.forEach(function (r) { list.appendChild(rangeRow(r.start, r.end, msg)); });
+          var add = el("button", { type: "button", cls: "link set-add", text: "+ Add hours", onclick: function () {
             var rs = list.querySelectorAll(".set-range"), prev = rs.length ? rs[rs.length - 1].querySelectorAll("input")[1].value : "";
             var s2 = prev || "10:00", e2 = String(Math.min(23, +s2.slice(0, 2) + 2)).padStart(2, "0") + s2.slice(2);
-            list.insertBefore(rangeRow(s2, e2, msg), e.currentTarget); msg.textContent = "Not saved yet.";
-          } }));
-          list.hidden = mode !== "hours";
-          editor.appendChild(list);
-          var save = el("button", { type: "button", cls: "btn small", text: "Save this date" });
-          editor.appendChild(el("div", { cls: "set-actions" }, [save, msg]));
-          save.addEventListener("click", async function () {
+            list.insertBefore(rangeRow(s2, e2, msg), add); msg.textContent = "";
+          } });
+          list.appendChild(add);
+          wrap.appendChild(el("div", { cls: "sd-edit-title", text: label(k, { weekday: "long", day: "numeric", month: "long" }) }));
+          wrap.appendChild(list);
+          var btns = el("div", { cls: "sd-edit-btns" });
+          var save = el("button", { type: "button", cls: "btn small", text: "Save" });
+          btns.appendChild(save);
+          btns.appendChild(el("button", { type: "button", cls: "link", text: "Not available", onclick: function () { store(k, "off", [], msg); } }));
+          if (o) btns.appendChild(el("button", { type: "button", cls: "link", text: "Back to weekly hours", onclick: function () { store(k, "weekly", [], msg); } }));
+          btns.appendChild(el("button", { type: "button", cls: "link", text: "Cancel", onclick: function () { open = null; draw(); } }));
+          wrap.appendChild(btns); wrap.appendChild(msg);
+          save.addEventListener("click", function () {
             var out = [], problem = "";
             list.querySelectorAll(".set-bad").forEach(function (n) { n.classList.remove("set-bad"); });
-            if (mode === "hours") {
-              list.querySelectorAll(".set-range").forEach(function (r) {
-                var i = r.querySelectorAll("input"), s2 = i[0].value, e2 = i[1].value;
-                if (!s2 || !e2 || mins(e2) <= mins(s2)) { r.classList.add("set-bad"); problem = problem || "The end time must be after the start time."; return; }
-                if (mins(e2) - mins(s2) < c.min) { r.classList.add("set-bad"); problem = problem || nice(s2) + " to " + nice(e2) + " is too short for a session."; return; }
-                out.push({ start: s2, end: e2 });
-              });
-              if (!problem && !out.length) problem = "Add the hours for this date, or choose Not available.";
-            }
+            list.querySelectorAll(".set-range").forEach(function (r) {
+              var i = r.querySelectorAll("input"), s2 = i[0].value, e2 = i[1].value;
+              if (!s2 || !e2 || mins(e2) <= mins(s2)) { r.classList.add("set-bad"); problem = problem || "The end time must be after the start time."; return; }
+              if (mins(e2) - mins(s2) < c.min) { r.classList.add("set-bad"); problem = problem || nice(s2) + " to " + nice(e2) + " is too short for a session."; return; }
+              out.push({ start: s2, end: e2 });
+            });
             if (problem) { msg.textContent = problem; return; }
-            save.disabled = true; msg.textContent = "Saving…";
-            try {
-              var oldIds = o ? o.ids : [];
-              if (mode === "weekly") {
-                var dd2 = await sb.from("availability_days").delete().eq("calendar_id", cal.id).eq("day", k);
-                if (dd2.error) throw dd2.error;
-              } else {
-                var up = await sb.from("availability_days").upsert({ calendar_id: cal.id, day: k }, { onConflict: "calendar_id,day" });
-                if (up.error) throw up.error;
-                if (out.length) {
-                  var ins = await sb.from("availability_windows").insert(out.map(function (x) {
-                    return { label: cal.name + " " + k, specific_date: k, start_time: x.start, end_time: x.end, location_id: cal.default_location_id };
-                  })).select("id");
-                  if (ins.error) throw ins.error;
-                  var link = await sb.from("availability_window_calendars").insert(ins.data.map(function (x) { return { window_id: x.id, calendar_id: cal.id }; }));
-                  if (link.error) throw link.error;
-                }
-              }
-              if (oldIds.length) {
-                var un = await sb.from("availability_window_calendars").delete().eq("calendar_id", cal.id).in("window_id", oldIds);
-                if (un.error) throw un.error;
-                var del = await sb.from("availability_windows").delete().in("id", oldIds);
-                if (del.error) throw del.error;
-              }
-              await load(); edit(k);
-              editor.querySelector(".set-msg").textContent = mode === "weekly" ? "Saved. This date uses your weekly hours." : mode === "off" ? "Saved. Clients can't book this date." : "Saved. Clients now see these hours on this date.";
-            } catch (err) {
-              msg.textContent = "Couldn't save: " + (err.message || err) + ". Please try again.";
-              save.disabled = false;
-            }
+            if (!out.length) { store(k, "off", [], msg); return; }
+            // Same as the weekly hours and no own hours yet: nothing to change.
+            var same = out.length === wk.length && out.every(function (x, i) { return x.start === wk[i].start && x.end === wk[i].end; });
+            store(k, same ? "weekly" : "hours", out, msg);
           });
+          return wrap;
+        }
+
+        async function store(k, mode, out, msg) {
+          if (!cal) return;
+          msg.textContent = "Saving…";
+          var oldIds = own[k] ? own[k].ids : [];
+          try {
+            if (mode === "weekly") {
+              var dd2 = await sb.from("availability_days").delete().eq("calendar_id", cal.id).eq("day", k);
+              if (dd2.error) throw dd2.error;
+            } else {
+              var up = await sb.from("availability_days").upsert({ calendar_id: cal.id, day: k }, { onConflict: "calendar_id,day" });
+              if (up.error) throw up.error;
+              if (out.length) {
+                var ins = await sb.from("availability_windows").insert(out.map(function (x) {
+                  return { label: cal.name + " " + k, specific_date: k, start_time: x.start, end_time: x.end, location_id: cal.default_location_id };
+                })).select("id");
+                if (ins.error) throw ins.error;
+                var link = await sb.from("availability_window_calendars").insert(ins.data.map(function (x) { return { window_id: x.id, calendar_id: cal.id }; }));
+                if (link.error) throw link.error;
+              }
+            }
+            if (oldIds.length) {
+              var un = await sb.from("availability_window_calendars").delete().eq("calendar_id", cal.id).in("window_id", oldIds);
+              if (un.error) throw un.error;
+              var del = await sb.from("availability_windows").delete().in("id", oldIds);
+              if (del.error) throw del.error;
+            }
+            open = null;
+            await load();
+          } catch (err) {
+            msg.textContent = "Couldn't save: " + (err.message || err) + ". Please try again.";
+          }
         }
         load();
         return card;

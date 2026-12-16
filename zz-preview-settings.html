@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings preview (sample data)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;800&family=Outfit:wght@200;300;400&display=swap">
+<link rel="stylesheet" href="app.css?v=10">
+</head><body>
+<main id="view-settings" class="records-view"></main>
+<script>
+/* Temporary preview of the Settings tab with sample hours. No real data, nothing is saved. */
+function el(tag, attrs, kids) {
+  var n = document.createElement(tag);
+  for (var k in attrs || {}) {
+    if (k === "text") n.textContent = attrs[k];
+    else if (k === "cls") n.className = attrs[k];
+    else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), attrs[k]);
+    else if (attrs[k] !== false && attrs[k] != null) n.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+  }
+  (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+  return n;
+}
+var W = function (id, wd, s, e, date) { return { window_id: id, availability_windows: { id: id, weekday: date ? null : wd, specific_date: date || null, start_time: s, end_time: e, valid_until: null } }; };
+var DATA = {
+  calendars: { id: "cal1", name: "Online", default_location_id: null },
+  links: [W(1,1,"07:30","08:00"),W(2,1,"12:00","12:30"),W(3,1,"17:00","17:30"),W(4,4,"12:00","13:30"),W(5,6,"12:00","13:30"),W(6,6,"14:00","15:30"),W(7,0,"14:00","15:30"),W(8,5,"12:00","13:30"),
+    W(9,null,"09:00","11:00","2026-12-23")],
+  days: [{ day: "2026-12-23" }, { day: "2026-12-25" }],
+};
+function q(table) {
+  var b = { select: function () { return b; }, eq: function () { return b; }, gte: function () { return b; }, in: function () { return b; }, order: function () { return b; },
+    maybeSingle: function () { return Promise.resolve({ data: DATA.calendars, error: null }); },
+    then: function (res) { res(table === "availability_window_calendars" ? { data: DATA.links, error: null } : table === "availability_days" ? { data: DATA.days, error: null } : { data: [], error: null }); } };
+  return b;
+}
+window.SbAdmin = { el: el, sb: { from: q } };
+</script>
+<script src="settings.js?v=3"></script>
+<script>SbSettings.show();</script>
+</body></html>
