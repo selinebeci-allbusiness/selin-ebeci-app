@@ -11,7 +11,7 @@
   var OFFERS = [
     { slug: "drop-in", name: "Drop In", price: "$30", note: "one class" },
     { slug: "one-class-weekly", name: "One Class a Week", price: "$20 a week", note: "weekly, cancel any time" },
-    { slug: "unlimited-weekly", name: "Unlimited", price: "$30 a week", note: "weekly, cancel any time" }
+    { slug: "unlimited-weekly", name: "Unlimited", price: "$34 a week", note: "weekly, cancel any time" }
   ];
   var ERRORS = { CLASS_ENDED: "This class has finished.", CLASS_UNAVAILABLE: "This class can't be booked.", CLASS_FULL: "This class is full.",
     NO_STUDENT: "That student couldn't be found.", ALREADY_BOOKED: "They're already booked into this class.",
