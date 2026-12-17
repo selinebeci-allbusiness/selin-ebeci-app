@@ -60,6 +60,7 @@ button { font: inherit; color: inherit; }
 .records-table thead { background: var(--euc-tint); }
 .records-table thead th { white-space: nowrap; font-size: 13px; }
 .records-table tbody tr + tr { border-top: 1px solid var(--mist); }
+.records-table td.records-edit { text-align: right; white-space: nowrap; padding-top: 7px; padding-bottom: 7px; }
 .records-table tbody th { min-width: 130px; font-weight: 800; }
 .records-table td { overflow-wrap: anywhere; }
 .records-status { margin: 0 0 10px; color: var(--ceramic); }

@@ -101,6 +101,7 @@
       select: "id,first_name,last_name,email,phone,business:businesses!clients_source_business_id_fkey(name)",
       columns: ["Client", "Email", "Phone", "Source business"],
       clientId: function (row) { return row.id; },
+      editable: true, // an Edit button on each row opens the client straight into Edit details
       cells: function (row) {
         var business = one(row.business);
         return [nameOf(row), row.email, row.phone, business && business.name];
@@ -186,16 +187,23 @@
     }
     message.textContent = "";
     var table = el("table", { cls: "records-table" }, [
-      el("thead", {}, [el("tr", {}, list.columns.map(function (title) { return el("th", { scope: "col", text: title }); }))]),
+      el("thead", {}, [el("tr", {}, list.columns.concat(list.editable ? [""] : []).map(function (title) {
+        return el("th", { scope: "col", text: title, "aria-label": title ? null : "Edit" }); }))]),
       el("tbody", {}, rows.slice(0, PAGE_SIZE).map(function (row) {
-        return el("tr", {}, list.cells(row).map(function (value, i) {
+        var cells = list.cells(row);
+        var edit = list.editable ? [el("td", { cls: "records-edit" }, [el("button", {
+          type: "button", cls: "btn small ghost", text: "Edit", "aria-haspopup": "dialog",
+          "aria-label": "Edit " + (cells[0] || "client"),
+          onclick: function (event) { openClientDrawer(list.clientId(row), cells[0] || "Client", event.currentTarget, true); }
+        })])] : [];
+        return el("tr", {}, cells.map(function (value, i) {
           var clientId = i === 0 && list.clientId && list.clientId(row);
           if (clientId) return el("th", { scope: "row" }, [el("button", {
             type: "button", cls: "link client-link", text: value || "Client", "aria-haspopup": "dialog",
             onclick: function (event) { openClientDrawer(clientId, value || "Client", event.currentTarget); }
           })]);
           return el(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : null, text: value == null || value === "" ? "—" : value });
-        }));
+        }).concat(edit));
       }))
     ]);
     target.appendChild(el("div", { cls: "records-scroll", role: "region", "aria-label": list.label, tabindex: "0" }, [table]));
@@ -286,7 +294,7 @@
       el("button", { type: "button", cls: "link", text: "Try again", onclick: retry }));
   }
 
-  function openClientDrawer(clientId, name, trigger) {
+  function openClientDrawer(clientId, name, trigger, startEditing) {
     if (!state.admin) return;
     var view = { clientId: clientId, trigger: trigger };
     state.open = view;
@@ -303,7 +311,7 @@
         details.replaceChildren(clientEditor(clientId, saved));
         details.firstChild.appendChild(el("p", { cls: "d-msg", role: "status", text: "Details saved." }));
         var listId = "client-list"; if (recordLists[listId]) loadRecords(listId, 0);
-      }));
+      }, startEditing));
     });
 
     async function loadPackages() {
@@ -528,10 +536,10 @@
   }
 
   /* Client details (name, email, mobile), editable. Saving changes the client everywhere, including future emails and reminders. */
-  function clientEditor(clientId, client, onSaved) {
+  function clientEditor(clientId, client, onSaved, startEditing) {
     var box = el("div", { cls: "d-box", role: "group", "aria-label": "Client details" });
     var current = { first_name: client.first_name || "", last_name: client.last_name || "", email: client.email || "", phone: client.phone || "" };
-    showView();
+    if (startEditing) setTimeout(showForm, 0); else showView();
     return box;
 
     function showView() {
