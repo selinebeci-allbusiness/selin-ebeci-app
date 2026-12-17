@@ -6,6 +6,7 @@
   var SUPABASE_KEY = "sb_publishable_RHOEkqHvd8CshT8TGewO9Q_Av9JtgDG"; // publishable key, safe in the browser
   var OFFERS_API = SUPABASE_URL + "/functions/v1/offers";
   var BOOKING_API = SUPABASE_URL + "/functions/v1/booking";
+  var RESEND_API = SUPABASE_URL + "/functions/v1/booking-resend";
   var TZ = "Australia/Sydney";
   var DAYS = 35;          // one view: 5 weeks, starting 2 days ago
   var DAY = 86400000;
@@ -221,7 +222,7 @@
     $("cal-msg").textContent = "Loading…";
     var from = new Date(keyToUTC(state.start) - DAY).toISOString(), to = new Date(keyToUTC(end) + DAY).toISOString();
     var r = await sb.from("bookings")
-      .select("id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
+      .select("id,client_id,starts_at,ends_at,status,price_cents,amount_paid_cents,client_credit_id,client_notes,internal_notes,video_link,client_timezone,source,cancel_reason," +
         "appointment_types(name,payment_mode,price_cents,duration_minutes),calendars(name),businesses(name)," +
         "clients(first_name,last_name,email,phone),client_offers(choice,chosen_at,sent_at,paid_at),booking_answers(label,value)")
       .gte("starts_at", from).lt("starts_at", to).neq("status", "held").order("starts_at");
@@ -290,9 +291,20 @@
     var view = { clientId: clientId, trigger: trigger };
     state.open = view;
     var list = el("div", { cls: "client-credit-list" });
-    $("drawer-body").replaceChildren(el("p", { cls: "d-label", text: "Client packages" }),
-      el("h2", { id: "d-title", text: name }), list);
+    var details = el("div", {});
+    var title = el("h2", { id: "d-title", text: name });
+    $("drawer-body").replaceChildren(el("p", { cls: "d-label", text: "Client" }), title, details,
+      el("p", { cls: "d-label", text: "Client packages" }), list);
     showDrawer();
+    sb.from("clients").select("first_name,last_name,email,phone").eq("id", clientId).maybeSingle().then(function (r) {
+      if (!r.data || !state.admin || state.open !== view) return;
+      details.replaceChildren(clientEditor(clientId, r.data, function (saved) {
+        title.textContent = nameOf(saved);
+        details.replaceChildren(clientEditor(clientId, saved));
+        details.firstChild.appendChild(el("p", { cls: "d-msg", role: "status", text: "Details saved." }));
+        var listId = "client-list"; if (recordLists[listId]) loadRecords(listId, 0);
+      }));
+    });
 
     async function loadPackages() {
       list.replaceChildren(el("p", { cls: "records-status", role: "status", text: "Loading packages…" }));
@@ -497,6 +509,9 @@
     ].filter(Boolean);
     body.appendChild(el("dl", { cls: "d-rows" }, [].concat.apply([], rows.map(function (r) { return [el("dt", { text: r[0] }), el("dd", {}, [r[1]])]; }))));
 
+    if (b.client_id) body.appendChild(clientEditor(b.client_id, b.clients || {}, async function () {
+      if (await load() && state.admin && state.open === b.id) openDrawer(b.id);
+    }));
     if (["confirmed", "completed", "no_show", "pending_payment"].includes(b.status)) body.appendChild(appointmentActions(b));
 
     if (isFree(b) && b.status !== "canceled") body.appendChild(attendance(b, offer));
@@ -512,6 +527,62 @@
     showDrawer();
   }
 
+  /* Client details (name, email, mobile), editable. Saving changes the client everywhere, including future emails and reminders. */
+  function clientEditor(clientId, client, onSaved) {
+    var box = el("div", { cls: "d-box", role: "group", "aria-label": "Client details" });
+    var current = { first_name: client.first_name || "", last_name: client.last_name || "", email: client.email || "", phone: client.phone || "" };
+    showView();
+    return box;
+
+    function showView() {
+      box.replaceChildren(
+        el("p", { cls: "d-box-title", text: "Client details" }),
+        el("p", { text: (nameOf(current) || "No name") + " · " + (current.email || "no email") + (current.phone ? " · " + current.phone : "") }),
+        el("div", { cls: "package-book-buttons" }, [el("button", { type: "button", cls: "btn small ghost", text: "Edit details", onclick: showForm })]));
+    }
+
+    function showForm() {
+      function input(label, key, type, auto) {
+        var i = el("input", { type: type, value: current[key], autocomplete: auto });
+        return { label: el("label", {}, [label, i]), input: i };
+      }
+      var f = input("First name", "first_name", "text", "off"), l = input("Last name", "last_name", "text", "off"),
+        e = input("Email", "email", "email", "off"), p = input("Mobile", "phone", "tel", "off");
+      f.input.required = true; e.input.required = true;
+      var save = el("button", { type: "submit", cls: "btn small", text: "Save details" });
+      var back = el("button", { type: "button", cls: "link", text: "Back", onclick: showView });
+      var result = el("p", { cls: "records-status", role: "status" });
+      box.replaceChildren(el("form", { cls: "package-book-form client-edit", onsubmit: submit }, [
+        el("p", { cls: "d-box-title", text: "Edit client details" }),
+        el("div", { cls: "package-book-when" }, [f.label, l.label]),
+        el("div", { cls: "package-book-when" }, [e.label, p.label]),
+        el("p", { cls: "hint", text: "After fixing an email address, use Resend confirmation so the client gets their booking email." }),
+        el("div", { cls: "package-book-buttons" }, [save, back]),
+        result,
+      ]));
+      f.input.focus();
+
+      async function submit(event) {
+        event.preventDefault();
+        if (save.disabled || !state.admin) return;
+        var next = { first_name: f.input.value.trim(), last_name: l.input.value.trim() || null,
+          email: e.input.value.trim().toLowerCase(), phone: p.input.value.trim() || null };
+        if (!next.first_name) { result.textContent = "Please add a first name."; return; }
+        if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(next.email)) { result.textContent = "Please add a valid email address."; return; }
+        save.disabled = back.disabled = true; result.textContent = "Saving…";
+        var r = await sb.from("clients").update(Object.assign({ updated_at: new Date().toISOString() }, next)).eq("id", clientId).select("id");
+        if (r.error || !(r.data || []).length) {
+          save.disabled = back.disabled = false;
+          result.textContent = r.error && r.error.code === "23505" ? "Another client already uses that email address." : "Couldn't save: " + ((r.error && r.error.message) || "please sign in again.");
+          return;
+        }
+        current = { first_name: next.first_name, last_name: next.last_name || "", email: next.email, phone: next.phone || "" };
+        if (onSaved) await onSaved(current);
+        else { showView(); box.appendChild(el("p", { cls: "d-msg", role: "status", text: "Details saved." })); }
+      }
+    }
+  }
+
   function appointmentActions(booking) {
     var box = el("div", { cls: "d-box", role: "group", "aria-label": "Manage appointment" });
     showActions();
@@ -521,7 +592,40 @@
       box.replaceChildren(el("div", { cls: "package-book-buttons" }, [
         el("button", { type: "button", cls: "btn small", text: "Reschedule", onclick: function () { showForm(false); } }),
         el("button", { type: "button", cls: "btn small ghost", text: "Cancel booking", onclick: function () { showForm(true); } }),
+        booking.status === "confirmed" && Date.parse(booking.starts_at) > Date.now()
+          ? el("button", { type: "button", cls: "btn small ghost", text: "Resend confirmation", onclick: showResend }) : null,
       ]));
+    }
+
+    /* Send the confirmation email again (with the reschedule and cancel buttons and calendar invite) to the client's current email. */
+    function showResend() {
+      var email = (booking.clients || {}).email;
+      var send = el("button", { type: "submit", cls: "btn small", text: "Send confirmation" });
+      var back = el("button", { type: "button", cls: "link", text: "Back", onclick: showActions });
+      var result = el("p", { cls: "records-status", role: "status" });
+      var form = el("form", { cls: "package-book-form", onsubmit: submit }, [
+        el("p", { cls: "d-box-title", text: "Resend confirmation" }),
+        el("p", { text: email ? "Send the confirmation email for " + fmtFull(booking.starts_at) + " to " + email + "?" : "This client has no email address. Add one in Client details first." }),
+        el("div", { cls: "package-book-buttons" }, [email ? send : null, back]),
+        result,
+      ]);
+      box.replaceChildren(form);
+      (email ? send : back).focus();
+      async function submit(event) {
+        event.preventDefault();
+        if (send.disabled || !state.admin || state.open !== booking.id) return;
+        send.disabled = back.disabled = true;
+        result.textContent = "Sending…";
+        try {
+          var response = await callAdminApi(RESEND_API, { booking_id: booking.id });
+          if (!response.ok) throw new Error(response.error || "The email could not be sent.");
+          if (state.open !== booking.id) return;
+          showActions();
+          box.appendChild(el("p", { cls: "d-msg", role: "status", text: "Confirmation sent to " + response.to + "." }));
+        } catch (error) {
+          if (state.open === booking.id) { result.textContent = error.message || "The email could not be sent."; send.disabled = back.disabled = false; }
+        }
+      }
     }
 
     function showForm(cancel) {
