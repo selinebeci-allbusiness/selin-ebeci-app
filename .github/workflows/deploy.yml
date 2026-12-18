@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Collect the site files
-        run: mkdir site && cp -r index.html app.js app.css settings.js yoga.js CNAME robots.txt brand vendor site/
+        run: mkdir site && cp -r index.html app.js app.css settings.js yoga.js yoga-students.js CNAME robots.txt brand vendor site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
