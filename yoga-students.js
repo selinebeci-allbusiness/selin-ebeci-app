@@ -117,9 +117,9 @@
           el("dt", { text: "Joined" }), el("dd", { text: day(st.created_at) }),
           el("dt", { text: "Notes" }), el("dd", { text: st.internal_notes || "—" })
         ]),
-        el("button", { type: "button", cls: "btn ghost small", onclick: form }, ["Edit details"]),
-        note ? msg(note, true) : null
+        el("button", { type: "button", cls: "btn ghost small", onclick: form }, ["Edit details"])
       );
+      if (note) box.appendChild(msg(note, true));
     }
     function form() {
       var f = el("form", { cls: "y-form" }, [
