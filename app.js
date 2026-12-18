@@ -136,7 +136,9 @@
     var view = window.location.hash.slice(1);
     if (routes.indexOf(view) === -1) view = "calendar";
     closeDrawer();
-    routes.forEach(function (name) { $("view-" + name).hidden = name !== view; });
+    // The Students page's area, added here too in case the browser still has an older copy of the page.
+    if (!$("view-yoga-students") && $("view-yoga")) $("view-yoga").insertAdjacentHTML("afterend", '<main id="view-yoga-students" class="records-view yoga-view" hidden></main>');
+    routes.forEach(function (name) { var v = $("view-" + name); if (v) v.hidden = name !== view; });
     document.querySelectorAll(".menu a").forEach(function (link) {
       var active = link.getAttribute("href") === "#" + view.split("-")[0]; // the Students page sits under Yoga
       link.classList.toggle("on", active);
