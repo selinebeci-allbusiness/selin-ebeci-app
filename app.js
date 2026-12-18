@@ -154,6 +154,7 @@
       if (window.SbYoga) window.SbYoga.show();
     } else if (view === "yoga-students") {
       if (window.SbYogaStudents) window.SbYogaStudents.show();
+      else { var sc = document.createElement("script"); sc.src = "yoga-students.js?v=2"; sc.onload = function () { window.SbYogaStudents.show(); }; document.head.appendChild(sc); }
     } else if (view === "settings") {
       if (window.SbSettings) window.SbSettings.show();
     } else {
