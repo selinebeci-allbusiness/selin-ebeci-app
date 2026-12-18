@@ -78,7 +78,8 @@
         el("span", { text: fmtKey(days[0], { day: "numeric", month: "short" }) + " – " + fmtKey(days[days.length - 1], { day: "numeric", month: "short", year: "numeric" }) }),
         el("button", { cls: "arrow", type: "button", "aria-label": "Later", onclick: function () { state.start = addDays(lastDay(state.start), 1); state.day = state.start; load(); } }, ["›"]),
         el("button", { cls: "btn ghost small", type: "button", onclick: function () { state.start = dayKey(new Date()); state.day = null; load(); } }, ["Today"]),
-        el("button", { cls: "btn small", type: "button", onclick: addClassForm }, ["+ Add a class"])
+        el("button", { cls: "btn small", type: "button", onclick: addClassForm }, ["+ Add a class"]),
+        el("a", { cls: "btn ghost small", href: "#yoga-students" }, ["Students"])
       ])
     ]);
     // Only the days that have a class (Tuesdays, Thursdays and Saturdays), not every day of the fortnight.

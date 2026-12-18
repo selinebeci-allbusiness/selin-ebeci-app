@@ -94,7 +94,7 @@
   $("sign-out").addEventListener("click", async function () { await sb.auth.signOut(); showLogin(); });
   // ---------- navigation and Supabase records ----------
   var PAGE_SIZE = 40;
-  var routes = ["calendar", "clients", "packages", "yoga", "settings"];
+  var routes = ["calendar", "clients", "packages", "yoga", "yoga-students", "settings"];
   var recordLists = {
     "client-list": {
       label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
@@ -138,7 +138,7 @@
     closeDrawer();
     routes.forEach(function (name) { $("view-" + name).hidden = name !== view; });
     document.querySelectorAll(".menu a").forEach(function (link) {
-      var active = link.getAttribute("href") === "#" + view;
+      var active = link.getAttribute("href") === "#" + view.split("-")[0]; // the Students page sits under Yoga
       link.classList.toggle("on", active);
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -150,6 +150,8 @@
       loadRecords("client-list", 0);
     } else if (view === "yoga") {
       if (window.SbYoga) window.SbYoga.show();
+    } else if (view === "yoga-students") {
+      if (window.SbYogaStudents) window.SbYogaStudents.show();
     } else if (view === "settings") {
       if (window.SbSettings) window.SbSettings.show();
     } else {

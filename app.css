@@ -236,6 +236,19 @@ button { font: inherit; color: inherit; }
 .y-offers button:not(.link):hover { border-color: var(--purple); }
 .y-offers small { display: block; opacity: .7; }
 .y-checkout { min-height: 420px; margin-top: 8px; }
+/* Yoga Students page */
+.ys-search { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--marble); border-radius: 10px; background: #fff; margin-bottom: 6px; }
+.ys-count { font-size: 13px; margin: 4px 0 10px; }
+.ys-name { font-weight: 800; text-align: left; padding: 0; }
+.ys-sec { padding-bottom: 4px; }
+.ys-h { font-size: 20px; margin: 0; padding: 12px 14px; background: var(--euc-tint); }
+.ys-body { padding: 12px 14px; }
+.ys-dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 14px; }
+.ys-dl dt { opacity: .7; } .ys-dl dd { margin: 0; font-weight: 700; word-break: break-word; }
+.ys-wide { grid-column: 1 / -1; }
+.ys-move { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ys-move select { font: inherit; padding: 8px 10px; border: 1px solid var(--marble); border-radius: 10px; background: var(--paper); max-width: 100%; }
+.ys-check { display: flex; gap: 8px; align-items: center; margin-top: 6px; font-size: 14px; }
 @media (max-width: 640px) { .y-form { grid-template-columns: 1fr; } .y-add { width: 100%; padding: 0 0 10px 14px; margin-left: 0; } }
 /* Settings: specific dates calendar (full width, one per booking calendar) */
 .sd-cards { display: flex; flex-direction: column; gap: 18px; }
