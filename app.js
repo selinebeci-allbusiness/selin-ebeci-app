@@ -94,7 +94,7 @@
   $("sign-out").addEventListener("click", async function () { await sb.auth.signOut(); showLogin(); });
   // ---------- navigation and Supabase records ----------
   var PAGE_SIZE = 40;
-  var routes = ["calendar", "clients", "packages", "yoga", "yoga-students", "settings"];
+  var routes = ["calendar", "clients", "packages", "yoga", "yoga-students", "settings", "ads"];
   var recordLists = {
     "client-list": {
       label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
@@ -157,6 +157,8 @@
       else { var sc = document.createElement("script"); sc.src = "yoga-students.js?v=2"; sc.onload = function () { window.SbYogaStudents.show(); }; document.head.appendChild(sc); }
     } else if (view === "settings") {
       if (window.SbSettings) window.SbSettings.show();
+    } else if (view === "ads") {
+      if (window.SbCampaigns) window.SbCampaigns.show();
     } else {
       loadRecords("credit-list", 0);
       loadRecords("product-list", 0);
