@@ -66,7 +66,7 @@
       box.replaceChildren(
         el("p", { cls: "muted ys-count", text: found.length + (found.length === 1 ? " lead" : " leads") + (q ? " found" : "") + (!q && nBooked ? " · " + nBooked + " booked a session" : "") }),
         found.length ? el("div", { cls: "records-table-wrap" }, [el("table", { cls: "records-table" }, [
-          el("thead", {}, [el("tr", {}, ["Lead", "Came from", "Email", "Mobile", "Ad", "Campaign · Ad set", "Received", "MailerLite", "Booked"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+          el("thead", {}, [el("tr", {}, ["Lead", "Came from", "Email", "Mobile", "Ad", "Ad campaign", "Received", "MailerLite", "Booked a session?"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
           el("tbody", {}, found.map(function (l) {
             var m = ML[l.mailerlite_status] || [l.mailerlite_status || "—", ""];
             var bk = booked[String(l.email || "").toLowerCase()];
@@ -80,7 +80,8 @@
               el("td", { text: [l.campaign_name, /^\d+$/.test(l.adset_name || "") ? null : l.adset_name].filter(Boolean).join(" · ") || "—" }), // a bare number is the ad set's ID, not its name
               el("td", { text: when(l.lead_created_at || l.created_at) }),
               el("td", {}, [el("span", { cls: "tag " + m[1], text: m[0], title: l.mailerlite_error || null })]),
-              el("td", { text: bk ? bk.map(function (x) { return when(x.starts_at); }).join(", ") : "—" })
+              el("td", {}, bk ? [el("strong", { text: "Yes" }), el("small", { cls: "muted lf-sub", text: bk.map(function (x) { return when(x.starts_at); }).join(", ") })]
+                : [el("span", { cls: "muted", text: l.source === "booking_page" ? "No, didn't choose a time" : "No" })])
             ]);
           }))
         ])]) : el("p", { cls: "y-empty", text: q ? "No leads match that search." : "No leads yet." })
