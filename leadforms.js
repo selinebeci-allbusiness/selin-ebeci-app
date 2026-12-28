@@ -1,11 +1,14 @@
-/* Ads → Leads page (#ads-leads): people who filled in an instant form on a Meta ad. Rows live in meta_leads, written by the
-   meta-leadgen function (source in the selin-ebeci-website repo) the moment Meta sends a lead. Each lead is also matched by
+/* Ads → Leads page (#ads-leads): every lead, newest first. Rows live in meta_leads:
+   - source meta_form: an instant form on a Meta ad, written by the meta-leadgen function the moment Meta sends it;
+   - source website_guide: the free guide form on selinebeci.com, and booking_page: step 1 of the free strategy session
+     booking (name, email, phone), both written by the ml-subscribe function. Both functions' source is in the selin-ebeci-website repo. Each lead is also matched by
    email to clients, so a lead who went on to book a strategy session shows it. The file name avoids the word "ads"
    because ad blockers hide such files. */
 (function () {
   "use strict";
   var TZ = "Australia/Sydney";
   var ML = { added: ["Added", "s-completed"], failed: ["Failed", "s-no_show"], skipped: ["Skipped", ""], pending: ["Waiting", ""] };
+  var FROM = { meta_form: "Meta instant form", website_guide: "Website free guide", booking_page: "Website booking form" };
   var A, el, sb, root, all = [], booked = {}, query = "", request = 0;
 
   function when(iso) {
@@ -18,7 +21,7 @@
       el("a", { cls: "btn ghost small", href: "#ads" }, ["← Ads"])
     ])]);
   }
-  function lead() { return el("p", { cls: "set-lead", text: "People who filled in an instant form on one of your Meta ads. Each one is also added to the MailerLite group “Free Guide - 3 Biggest Mistakes”." }); }
+  function lead() { return el("p", { cls: "set-lead", text: "Everyone who left their details: instant forms on your Meta ads, the free guide form on your website, and the first step of the strategy session booking (even if they didn't finish). The Ad column shows the ad they came from, when it's known." }); }
 
   window.SbLeads = { show: function () {
     A = window.SbAdmin; el = A.el; sb = A.sb; root = document.getElementById("view-ads-leads");
@@ -28,7 +31,7 @@
   async function load() {
     var mine = ++request;
     root.replaceChildren(head(), lead(), el("p", { cls: "records-status", role: "status", text: "Loading leads…" }));
-    var r = await sb.from("meta_leads").select("id,full_name,email,phone,ad_id,ad_name,adset_name,campaign_name,form_name,lead_created_at,created_at,mailerlite_status,mailerlite_error")
+    var r = await sb.from("meta_leads").select("id,source,full_name,email,phone,ad_id,ad_name,adset_name,campaign_name,form_name,lead_created_at,created_at,mailerlite_status,mailerlite_error")
       .order("created_at", { ascending: false }).limit(1000);
     if (mine !== request) return;
     if (r.error) { root.replaceChildren(head(), lead(), el("p", { cls: "records-status", role: "status", text: r.error.code === "PGRST301" ? "Please sign in again." : "Couldn't load the leads: " + r.error.message })); return; }
@@ -56,30 +59,31 @@
       var q = query.toLowerCase(), digits = q.replace(/\D/g, "");
       var found = all.filter(function (l) {
         if (!q) return true;
-        return [l.full_name, l.email, l.ad_name, l.campaign_name, l.adset_name, l.form_name].some(function (v) { return String(v || "").toLowerCase().indexOf(q) >= 0; }) ||
+        return [l.full_name, l.email, FROM[l.source], l.ad_name, l.campaign_name, l.adset_name, l.form_name].some(function (v) { return String(v || "").toLowerCase().indexOf(q) >= 0; }) ||
           (digits.length >= 3 && String(l.phone || "").replace(/\D/g, "").indexOf(digits) >= 0);
       });
       var nBooked = all.filter(function (l) { return booked[String(l.email || "").toLowerCase()]; }).length;
       box.replaceChildren(
         el("p", { cls: "muted ys-count", text: found.length + (found.length === 1 ? " lead" : " leads") + (q ? " found" : "") + (!q && nBooked ? " · " + nBooked + " booked a session" : "") }),
         found.length ? el("div", { cls: "records-table-wrap" }, [el("table", { cls: "records-table" }, [
-          el("thead", {}, [el("tr", {}, ["Lead", "Email", "Mobile", "Ad", "Campaign · Ad set", "Received", "MailerLite", "Booked"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+          el("thead", {}, [el("tr", {}, ["Lead", "Came from", "Email", "Mobile", "Ad", "Campaign · Ad set", "Received", "MailerLite", "Booked"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
           el("tbody", {}, found.map(function (l) {
             var m = ML[l.mailerlite_status] || [l.mailerlite_status || "—", ""];
             var bk = booked[String(l.email || "").toLowerCase()];
-            var test = !l.ad_id && !l.ad_name;
+            var test = l.source === "meta_form" && !l.ad_id && !l.ad_name;
             return el("tr", {}, [
               el("th", { scope: "row", text: l.full_name || "—" }),
+              el("td", { text: FROM[l.source] || l.source }),
               el("td", {}, [l.email ? el("a", { href: "mailto:" + l.email, text: l.email }) : "—"]),
               el("td", {}, [l.phone ? el("a", { href: "tel:" + l.phone.replace(/[^\d+]/g, ""), text: l.phone }) : "—"]),
-              el("td", {}, [el("span", { text: l.ad_name || (test ? "Test lead" : "—") }), l.form_name ? el("small", { cls: "muted lf-sub", text: l.form_name }) : null]),
+              el("td", {}, [el("span", { text: l.ad_name || (test ? "Test lead" : "—") }), l.source === "meta_form" && l.form_name ? el("small", { cls: "muted lf-sub", text: l.form_name }) : null]),
               el("td", { text: [l.campaign_name, l.adset_name].filter(Boolean).join(" · ") || "—" }),
               el("td", { text: when(l.lead_created_at || l.created_at) }),
               el("td", {}, [el("span", { cls: "tag " + m[1], text: m[0], title: l.mailerlite_error || null })]),
               el("td", { text: bk ? bk.map(function (x) { return when(x.starts_at); }).join(", ") : "—" })
             ]);
           }))
-        ])]) : el("p", { cls: "y-empty", text: q ? "No leads match that search." : "No leads yet. They'll appear here as soon as someone fills in an instant form." })
+        ])]) : el("p", { cls: "y-empty", text: q ? "No leads match that search." : "No leads yet." })
       );
     }
     search.addEventListener("input", draw);
