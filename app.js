@@ -504,6 +504,24 @@
     state.open = null;
     if (restoreFocus && trigger && trigger.isConnected) trigger.focus();
   }
+  // For calbook.js (Calendar, "Book a session"): the drawer as an empty panel, the admin API and a calendar refresh.
+  Object.assign(window.SbAdmin, {
+    api: function (endpoint, payload) { return callAdminApi(endpoint, payload); }, BOOKING_API: BOOKING_API,
+    openPanel: function () {
+      closeDrawer();
+      state.open = "new-booking";
+      $("drawer-body").textContent = "";
+      $("drawer").hidden = false; $("drawer-bg").hidden = false; $("app").inert = true; $("drawer-close").focus();
+      return $("drawer-body");
+    },
+    closePanel: function () { closeDrawer(); },
+    reload: function (startIso) {
+      var day = dayKey(new Date(startIso));
+      if (day < state.start || day >= addDays(state.start, DAYS)) state.start = addDays(day, -2);
+      if (window.location.hash.slice(1) === "calendar" || !window.location.hash) load();
+    }
+  });
+  if ($("book-session")) $("book-session").addEventListener("click", function () { if (window.SbBook) window.SbBook.open(); });
   $("drawer-close").addEventListener("click", function () { closeDrawer(true); });
   $("drawer-bg").addEventListener("click", function () { closeDrawer(true); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && state.open) closeDrawer(true); });

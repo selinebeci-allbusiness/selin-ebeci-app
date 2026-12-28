@@ -323,3 +323,15 @@ button { font: inherit; color: inherit; }
 
 /* Ads → Leads */
 .lf-sub { display: block; font-size: 12px; margin-top: 2px; }
+
+/* Calendar → Book a session */
+#book-session { margin-left: auto; }
+.bk-results { display: grid; gap: 6px; margin: 8px 0 4px; }
+.bk-client { display: grid; text-align: left; gap: 2px; padding: 10px 12px; border: 1px solid var(--marble); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
+.bk-client:hover, .bk-client:focus-visible { border-color: var(--ceramic); background: var(--paper); }
+.bk-client small { opacity: .7; }
+.bk-pkg { border: 1px solid var(--marble); border-radius: 10px; padding: 10px 14px; margin: 0; display: grid; gap: 6px; }
+.bk-pkg legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
+.package-book-form .bk-radio input { width: auto; margin: 0; flex: none; }
+.bk-radio { display: flex !important; justify-content: flex-start; align-items: center; gap: 8px; font-weight: 500 !important; }
+.d-msg.bad { color: #9b2c2c; }
