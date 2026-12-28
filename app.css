@@ -320,3 +320,6 @@ button { font: inherit; color: inherit; }
 .ad-line code { flex: 1 1 300px; }
 @media (max-width: 620px) { .ad-preview { grid-template-columns: 1fr; gap: 2px; } .ad-preview dd { margin-bottom: 8px; } }
 @media (max-width: 860px) { .menu { flex-wrap: wrap; } }
+
+/* Ads → Leads */
+.lf-sub { display: block; font-size: 12px; margin-top: 2px; }

@@ -42,7 +42,7 @@
 
   var resultsBox, linksBox;
   function build() {
-    root.replaceChildren(el("h1", { text: "Ads" }));
+    root.replaceChildren(el("div", { cls: "y-head" }, [el("h1", { text: "Ads" }), el("div", { cls: "y-nav" }, [el("a", { cls: "btn small", href: "#ads-leads" }, ["Leads"])])]));
     var res = section("ad-results-h", "Results", "What people did after arriving from each ad. A sign-up or booking within 30 days counts for the last ad they clicked. Cancelled bookings aren't counted.");
     var pick = el("select", { id: "ad-range" }, [["all", "All time"], ["7", "Last 7 days"], ["30", "Last 30 days"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
     pick.addEventListener("change", function () { range = pick.value; load(); });

@@ -94,7 +94,7 @@
   $("sign-out").addEventListener("click", async function () { await sb.auth.signOut(); showLogin(); });
   // ---------- navigation and Supabase records ----------
   var PAGE_SIZE = 40;
-  var routes = ["calendar", "clients", "packages", "yoga", "yoga-students", "settings", "ads"];
+  var routes = ["calendar", "clients", "packages", "yoga", "yoga-students", "settings", "ads", "ads-leads"];
   var recordLists = {
     "client-list": {
       label: "Clients", table: "clients", request: 0, order: ["last_name", "first_name"],
@@ -140,7 +140,7 @@
     if (!$("view-yoga-students") && $("view-yoga")) $("view-yoga").insertAdjacentHTML("afterend", '<main id="view-yoga-students" class="records-view yoga-view" hidden></main>');
     routes.forEach(function (name) { var v = $("view-" + name); if (v) v.hidden = name !== view; });
     document.querySelectorAll(".menu a").forEach(function (link) {
-      var active = link.getAttribute("href") === "#" + view.split("-")[0]; // the Students page sits under Yoga
+      var active = link.getAttribute("href") === "#" + view.split("-")[0]; // the Students page sits under Yoga, Leads under Ads
       link.classList.toggle("on", active);
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -159,6 +159,11 @@
       if (window.SbSettings) window.SbSettings.show();
     } else if (view === "ads") {
       if (window.SbCampaigns) window.SbCampaigns.show();
+    } else if (view === "ads-leads") {
+      if (!$("view-ads-leads")) $("view-ads").insertAdjacentHTML("afterend", '<main id="view-ads-leads" class="records-view" hidden></main>');
+      $("view-ads-leads").hidden = false;
+      if (window.SbLeads) window.SbLeads.show();
+      else { var sl = document.createElement("script"); sl.src = "leadforms.js?v=1"; sl.onload = function () { window.SbLeads.show(); }; document.head.appendChild(sl); }
     } else {
       loadRecords("credit-list", 0);
       loadRecords("product-list", 0);
