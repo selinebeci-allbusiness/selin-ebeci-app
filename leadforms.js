@@ -77,7 +77,7 @@
               el("td", {}, [l.email ? el("a", { href: "mailto:" + l.email, text: l.email }) : "—"]),
               el("td", {}, [l.phone ? el("a", { href: "tel:" + l.phone.replace(/[^\d+]/g, ""), text: l.phone }) : "—"]),
               el("td", {}, [el("span", { text: l.ad_name || (test ? "Test lead" : "—") }), l.source === "meta_form" && l.form_name ? el("small", { cls: "muted lf-sub", text: l.form_name }) : null]),
-              el("td", { text: [l.campaign_name, l.adset_name].filter(Boolean).join(" · ") || "—" }),
+              el("td", { text: [l.campaign_name, /^\d+$/.test(l.adset_name || "") ? null : l.adset_name].filter(Boolean).join(" · ") || "—" }), // a bare number is the ad set's ID, not its name
               el("td", { text: when(l.lead_created_at || l.created_at) }),
               el("td", {}, [el("span", { cls: "tag " + m[1], text: m[0], title: l.mailerlite_error || null })]),
               el("td", { text: bk ? bk.map(function (x) { return when(x.starts_at); }).join(", ") : "—" })
