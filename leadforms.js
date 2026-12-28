@@ -51,6 +51,58 @@
     paint();
   }
 
+  // ---------- Book a free strategy session for a lead ----------
+  var strategyTypes = null;
+  async function bookLead(l) {
+    var panel = A.openPanel();
+    var name = l.full_name && !/^<test lead/i.test(l.full_name) ? l.full_name : (l.email || "this lead");
+    panel.replaceChildren(el("p", { cls: "d-label", text: "Book a free strategy session" }), el("h2", { id: "d-title", text: name }),
+      el("p", { cls: "records-status", text: "Loading…" }));
+    if (!strategyTypes) {
+      var r = await sb.from("appointment_types").select("id,name,duration_minutes,businesses!inner(slug)").eq("businesses.slug", "selin-ebeci")
+        .eq("payment_mode", "free").eq("is_active", true).eq("kind", "appointment").order("sort_order");
+      strategyTypes = (r.data || []).sort(function (a, b) { return /online/i.test(b.name) - /online/i.test(a.name); }); // online first
+    }
+    var tz = "Australia/Sydney", start = new Date(Date.now() + 15 * 60000);
+    start.setMinutes(start.getMinutes() < 30 ? 30 : 60, 0, 0);
+    var date = el("input", { type: "date", required: true, value: new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(start) });
+    var time = el("input", { type: "time", required: true, step: "300", value: new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(start) });
+    var type = el("select", {}, strategyTypes.map(function (t) { return el("option", { value: t.id, text: t.name }); }));
+    var send = el("button", { type: "submit", cls: "btn small", text: "Book it" });
+    var result = el("div", { role: "status" });
+    var parts = String(l.full_name && !/^<test lead/i.test(l.full_name) ? l.full_name : "").trim().split(/\s+/);
+    var form = el("form", { cls: "package-book-form", onsubmit: async function (e) {
+      e.preventDefault();
+      if (send.disabled) return;
+      send.disabled = true; send.textContent = "Booking…"; result.replaceChildren();
+      try {
+        var r = await A.api(A.BOOKING_API, { action: "admin_book", type_id: type.value, local_start: date.value + "T" + time.value,
+          first_name: parts[0] || (l.email || "").split("@")[0] || "Client", last_name: parts.slice(1).join(" "), email: l.email || "", phone: l.phone || "",
+          notes: "Booked from Leads" + (l.ad_name ? " (ad: " + l.ad_name + ")" : "") });
+        if (!r || !r.ok) throw new Error((r && r.error) || "The booking couldn't be made.");
+        var b = r.booking, sent = [r.sent.email ? "email" : null, r.sent.sms ? "text" : null].filter(Boolean);
+        panel.replaceChildren(el("p", { cls: "d-label", text: "Booked" }), el("h2", { id: "d-title", text: name }),
+          el("p", { cls: "d-when", text: new Intl.DateTimeFormat("en-AU", { timeZone: tz, weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(b.start)) + " · " + b.type }),
+          b.video_link ? el("p", {}, ["Google Meet: ", el("a", { href: b.video_link, target: "_blank", rel: "noopener", text: b.video_link })]) : null,
+          el("p", { cls: "d-msg", text: sent.length ? "The confirmation " + sent.join(" and ") + (sent.length > 1 ? " were" : " was") + " sent." : "Nothing was sent: no email or mobile." }),
+          el("button", { type: "button", cls: "link", text: "Close", onclick: function () { A.closePanel(); } }));
+        load();
+      } catch (err) {
+        result.replaceChildren(el("p", { cls: "d-msg bad", text: err.message }));
+        send.disabled = false; send.textContent = "Book it";
+      }
+    } }, [
+      el("div", { cls: "package-book-when" }, [el("label", {}, ["Date", date]), el("label", {}, ["Time (Sydney)", time])]),
+      strategyTypes.length > 1 ? el("label", {}, ["Session", type]) : null,
+      el("p", { cls: "hint", text: "Any time works. " + (l.email || l.phone ? "The confirmation email and text with the Google Meet link go to " + [l.email, l.phone].filter(Boolean).join(" and ") + "." : "") }),
+      el("div", { cls: "package-book-buttons" }, [send, el("button", { type: "button", cls: "link", text: "Cancel", onclick: function () { A.closePanel(); } })]),
+      result
+    ]);
+    panel.replaceChildren(el("p", { cls: "d-label", text: "Book a free strategy session" }), el("h2", { id: "d-title", text: name }),
+      el("p", { cls: "muted", text: [l.email, l.phone].filter(Boolean).join(" · ") }), form);
+    date.focus();
+  }
+
   function paint() {
     var search = el("input", { type: "search", cls: "ys-search", placeholder: "Search by name, email, phone or ad…", "aria-label": "Search leads", value: query, autocomplete: "off" });
     var box = el("div");
@@ -66,7 +118,7 @@
       box.replaceChildren(
         el("p", { cls: "muted ys-count", text: found.length + (found.length === 1 ? " lead" : " leads") + (q ? " found" : "") + (!q && nBooked ? " · " + nBooked + " booked a session" : "") }),
         found.length ? el("div", { cls: "records-table-wrap" }, [el("table", { cls: "records-table" }, [
-          el("thead", {}, [el("tr", {}, ["Lead", "Came from", "Email", "Mobile", "Ad", "Ad campaign", "Received", "MailerLite", "Booked a session?"].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
+          el("thead", {}, [el("tr", {}, ["Lead", "Came from", "Email", "Mobile", "Ad", "Ad campaign", "Received", "MailerLite", "Booked a session?", ""].map(function (t) { return el("th", { scope: "col", text: t }); }))]),
           el("tbody", {}, found.map(function (l) {
             var m = ML[l.mailerlite_status] || [l.mailerlite_status || "—", ""];
             var bk = booked[String(l.email || "").toLowerCase()];
@@ -81,7 +133,8 @@
               el("td", { text: when(l.lead_created_at || l.created_at) }),
               el("td", {}, [el("span", { cls: "tag " + m[1], text: m[0], title: l.mailerlite_error || null })]),
               el("td", {}, bk ? [el("strong", { text: "Yes" }), el("small", { cls: "muted lf-sub", text: bk.map(function (x) { return when(x.starts_at); }).join(", ") })]
-                : [el("span", { cls: "muted", text: l.source === "booking_page" ? "No, didn't choose a time" : "No" })])
+                : [el("span", { cls: "muted", text: l.source === "booking_page" ? "No, didn't choose a time" : "No" })]),
+              el("td", { cls: "lf-book" }, [l.email || l.phone ? el("button", { type: "button", cls: "btn small", text: "Book", "aria-label": "Book a strategy session for " + (l.full_name || l.email), onclick: function () { bookLead(l); } }) : null])
             ]);
           }))
         ])]) : el("p", { cls: "y-empty", text: q ? "No leads match that search." : "No leads yet." })

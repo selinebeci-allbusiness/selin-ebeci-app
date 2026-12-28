@@ -335,3 +335,4 @@ button { font: inherit; color: inherit; }
 .package-book-form .bk-radio input { width: auto; margin: 0; flex: none; }
 .bk-radio { display: flex !important; justify-content: flex-start; align-items: center; gap: 8px; font-weight: 500 !important; }
 .d-msg.bad { color: #9b2c2c; }
+.lf-book { text-align: right; white-space: nowrap; }

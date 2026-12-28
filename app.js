@@ -163,7 +163,7 @@
       if (!$("view-ads-leads")) $("view-ads").insertAdjacentHTML("afterend", '<main id="view-ads-leads" class="records-view" hidden></main>');
       $("view-ads-leads").hidden = false;
       if (window.SbLeads) window.SbLeads.show();
-      else { var sl = document.createElement("script"); sl.src = "leadforms.js?v=4"; sl.onload = function () { window.SbLeads.show(); }; document.head.appendChild(sl); }
+      else { var sl = document.createElement("script"); sl.src = "leadforms.js?v=5"; sl.onload = function () { window.SbLeads.show(); }; document.head.appendChild(sl); }
     } else {
       loadRecords("credit-list", 0);
       loadRecords("product-list", 0);
