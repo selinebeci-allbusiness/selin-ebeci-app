@@ -27,6 +27,28 @@
       root.textContent = "";
       root.appendChild(el("h1", { text: "Settings" }));
 
+      // ---------- last-minute booking link (kept in admin_settings, readable only when signed in) ----------
+      var linkBtn = el("button", { type: "button", cls: "btn", text: "Copy the Last-Minute Booking Link", disabled: true });
+      var linkText = el("code", { cls: "lm-link", text: "Loading…" });
+      var linkNote = el("p", { cls: "set-note", role: "status" });
+      root.appendChild(el("section", { cls: "records-section", "aria-labelledby": "lm-h" }, [
+        el("h2", { id: "lm-h", text: "Last-minute booking link" }),
+        el("p", { cls: "set-lead", text: "Send this link to a client so they can book a free online strategy session themselves, even within the next 6 hours. Everyone else, including people from your ads, can only book at least 6 hours ahead. Keep it private: anyone with the link can book at short notice." }),
+        el("div", { cls: "set-card lm-card" }, [linkText, linkBtn, linkNote])
+      ]));
+      sb.from("admin_settings").select("value").eq("key", "quick_booking_link").maybeSingle().then(function (r) {
+        var url = r.data && r.data.value;
+        if (!url) { linkText.textContent = "Not set up yet."; return; }
+        linkText.textContent = url;
+        linkBtn.disabled = false;
+        linkBtn.addEventListener("click", async function () {
+          try { await navigator.clipboard.writeText(url); }
+          catch (e) { var t = document.createElement("textarea"); t.value = url; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+          linkBtn.textContent = "Copied ✓"; linkNote.textContent = "Paste it into a text or email to your client.";
+          setTimeout(function () { linkBtn.textContent = "Copy the Last-Minute Booking Link"; linkNote.textContent = ""; }, 2500);
+        });
+      });
+
       // ---------- availability ----------
       var avail = el("section", { cls: "records-section", "aria-labelledby": "avail-h" }, [
         el("h2", { id: "avail-h", text: "Your weekly hours" }),
