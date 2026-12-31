@@ -165,6 +165,8 @@
             }
             await load();
             msg.textContent = "Saved. Clients now see these hours.";
+            // Refresh the date calendar below so it shows the new weekly hours straight away.
+            window.dispatchEvent(new CustomEvent("sb-weekly-hours-saved", { detail: { slug: c.slug } }));
           } catch (err) {
             msg.textContent = "Couldn't save: " + (err.message || err) + ". Please try again.";
             await load();
@@ -332,6 +334,10 @@
             msg.textContent = "Couldn't save: " + (err.message || err) + ". Please try again.";
           }
         }
+        window.addEventListener("sb-weekly-hours-saved", function onSaved(e) {
+          if (!card.isConnected) { window.removeEventListener("sb-weekly-hours-saved", onSaved); return; } // Settings was left: stop listening
+          if (!e.detail || e.detail.slug === c.slug) { open = null; load(); }
+        });
         load();
         return card;
       }
